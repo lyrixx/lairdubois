@@ -48,8 +48,7 @@ function part_server(Report $r): void
 
 /**
  * P7: the command of the guide on the composer.lock of the code delivered, against the versions
- * of the lock that have a stability flag. Until Symfony 8.2.0, the prerequisite is not met: the
- * table says how many packages are still in an unstable version.
+ * of the lock that have a stability flag. An unstable version fails the step.
  */
 function stable_versions_check(Report $r): void
 {
@@ -59,9 +58,9 @@ function stable_versions_check(Report $r): void
     $found = array_filter(explode("\n", trim(run(['sh', '-c', str_replace(['sudo --user=www-data ', 'origin/master'], ['', 'HEAD'], $command)], context: context()->withQuiet()->withAllowFailure())->getOutput())));
     $lock = json_decode(run(['git', 'show', 'HEAD:composer.lock'], context: context()->withQuiet())->getOutput(), true, flags: \JSON_THROW_ON_ERROR);
     $unstable = array_filter(array_merge($lock['packages'], $lock['packages-dev']), static fn (array $package) => 1 === preg_match('{^dev-|-dev$|-(alpha|beta|rc)\d*$}i', $package['version']));
-    $where = [] === $unstable ? 'composer.lock du code livré : aucun paquet en version instable' : 'composer.lock du code livré : ' . \count($unstable) . ' paquets en version instable, prérequis non rempli';
-    $r->verified('Le code livré n\'a que des versions stables', $where, static function () use ($found, $unstable): void {
+    $r->verified('Le code livré n\'a que des versions stables', 'composer.lock du code livré', static function () use ($found, $unstable): void {
         expect(\count($found) === \count($unstable), 'The command of the guide finds ' . \count($found) . ' unstable versions, the lock has ' . \count($unstable) . '.');
+        expect([] === $unstable, \count($unstable) . ' packages of the lock are in an unstable version: ' . implode(', ', array_map(static fn (array $package): string => "{$package['name']} {$package['version']}", \array_slice($unstable, 0, 3))) . (\count($unstable) > 3 ? '…' : '.'));
     });
 }
 
