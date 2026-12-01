@@ -1449,7 +1449,6 @@ est la commande de l'étape 37, et `ladb-assets`, nouveau, celles de l'étape 38
 refuse deux dépendances en PHP 8.5.
 
 ```bash
-cp -a ~/.bash_aliases ~/ladb-backup/bash_aliases
 nano ~/.bash_aliases
 ```
 
@@ -1558,16 +1557,7 @@ sudo systemctl daemon-reload
 
 R5. Elasticsearch 5.6 :
 
-D'abord le dépôt de la 9, si l'étape 51 l'a ajouté : sinon, la mise à jour suivante des paquets
-remonterait la 5.6 en 9.
-
-```bash
-sudo rm -f /etc/apt/sources.list.d/elastic-9.x.list /usr/share/keyrings/elasticsearch-keyring.gpg
-sudo apt-get update
-```
-
-Vérification : `apt-cache policy elasticsearch` ne cite plus `artifacts.elastic.co/packages/9.x`.
-Puis arrêter la 9 et la désinstaller, réinstaller la 5.6 depuis le paquet de l'étape 16 (`5.6.16`
+Arrêter la 9 et la désinstaller, puis réinstaller la 5.6 depuis le paquet de l'étape 16 (`5.6.16`
 remplacé par sa version), et lui rendre ses dossiers et ses réglages :
 
 ```bash
@@ -1615,7 +1605,6 @@ dans la sauvegarde de l'étape 18. Vérification :
 R7. Les services et les crons de la 3.4 :
 
 ```bash
-sudo systemctl enable --now php7.3-fpm
 sudo systemctl enable --now ladb_websocket
 sudo systemctl start ladb_consumer_view ladb_consumer_webpush
 sudo crontab -u www-data ~/ladb-backup/crontab-www-data
@@ -1623,14 +1612,10 @@ sudo scripts/maintenanceStop.sh
 ```
 
 Et les crons retirés d'un autre fichier à l'étape 24 : le remettre depuis `~/ladb-backup`. Le
-`maintenanceStop.sh` est alors celui de la 3.4 : il redémarre `php7.3-fpm` sans l'activer, et
-l'étape 48 l'a peut-être désactivé, d'où le premier `enable` (sans lui, il ne repartirait pas après
-un redémarrage du serveur). Vérification : `systemctl is-enabled php7.3-fpm ladb_websocket`
-affiche deux fois `enabled`, et `sudo rabbitmqctl list_queues name` liste `view_queue` et
-`webpush_notification_queue` (les anciens consumers les recréent à leur démarrage, après
-l'étape 50 qui les supprime). Puis le site répond, on se connecte. Un compte qui s'est connecté au
-code livré pendant la maintenance (pour tester) ne se connecte plus : son mot de passe est à
-refaire par « mot de passe oublié ».
+`maintenanceStop.sh` est alors celui de la 3.4. Vérification : `systemctl is-enabled ladb_websocket`
+affiche `enabled`, puis le site répond, on se connecte. Un compte qui s'est connecté au code livré
+pendant la maintenance (pour tester) ne se connecte plus : son mot de passe est à refaire par
+« mot de passe oublié ».
 
 Répétition : jouée de R2 à R6 juste avant la réouverture, après les migrations et un premier
 démarrage des workers et des crons, puis le code livré est déployé à nouveau. La 3.4 connecte un
@@ -1638,9 +1623,9 @@ compte qui ne s'est pas encore connecté au code livré, affiche ses pages, écr
 trouve ses contenus dans l'index 5.6, et `doctrine:migrations:status` retrouve ses 51 migrations ;
 un compte qui s'est connecté au code livré est refusé ; au second déploiement,
 `doctrine:migrations:migrate` rejoue les quatre migrations sur les tables que R6 a remises. R5 est
-vérifiée autrement (conteneur Debian 13 : le dépôt de la 9 retiré, puis la 5.6 réinstallée depuis
-son paquet, alors qu'un autre compte a pris le numéro de l'utilisateur `elasticsearch`, retrouve son
-Java, ses données et son index). R1, R3, R4 et R7 (systemd, crontab) ne sont pas joués tels quels.
+vérifiée autrement (conteneur Debian 13 : la 5.6 réinstallée depuis son paquet, alors qu'un autre
+compte a pris le numéro de l'utilisateur `elasticsearch`, retrouve son Java, ses données et son
+index). R1, R3, R4 et R7 (systemd, crontab) ne sont pas joués tels quels.
 
 ### Après la réouverture
 

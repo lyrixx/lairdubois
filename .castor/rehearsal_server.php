@@ -326,8 +326,7 @@ function server_checks(Report $r, string $debian): void
  */
 function aliases_checks(string $c): void
 {
-    in_container($c, 'mkdir -p ~/ladb-backup && cp /rehearsal/bash_aliases-master ~/.bash_aliases');
-    server_run($c, 'cp -a ~/.bash_aliases ~/ladb-backup/bash_aliases');
+    in_container($c, 'cp /rehearsal/bash_aliases-master ~/.bash_aliases');
     guide_has('nano ~/.bash_aliases');
     $before = server_run($c, ALIASES_CHECK, allowFailure: true);
     expect(1 === preg_match("{^< alias ladb-install='sudo --user=www-data composer install'$}m", $before) && 1 === preg_match('{^> alias ladb-install=.*COMPOSER_CACHE_DIR}m', $before) && 1 === preg_match('{^> alias ladb-assets=}m', $before), "The check does not name the aliases of master:\n{$before}");
@@ -369,9 +368,10 @@ function percent_checks(string $c): void
 
 /**
  * The packages of Elasticsearch, as the guide changes them, from the 5.6 of the server to the 9
- * (steps 15, 16 and 29 to 33), then back to the 5.6 (R5), in a container started as their units
- * would: the 5.6 with its Java 8 in /etc/default/elasticsearch and a setting of systemd, and a
- * system account that takes the number of its user once the purge freed it.
+ * (steps 15, 16 and 29 to 33), back to the 5.6 (R5), then the repository of the 9 (step 51), in
+ * a container started as their units would: the 5.6 with its Java 8 in /etc/default/elasticsearch
+ * and a setting of systemd, and a system account that takes the number of its user once the purge
+ * freed it.
  */
 function elasticsearch_checks(Report $r): void
 {
@@ -446,17 +446,7 @@ function elasticsearch_checks(Report $r): void
         $number = wait_for_elasticsearch($c);
         expect(str_contains($number, '"number" : "9.5.5"'), 'Elasticsearch 9 does not answer without password: ' . in_container($c, 'tail -n 20 /var/log/elasticsearch/elasticsearch.log', allowFailure: true));
     });
-    $r->verified('Dépôt d\'Elasticsearch 9', $where, static function () use ($c): void {
-        server_run($c, 'wget -qO - https://artifacts.elastic.co/GPG-KEY-elasticsearch | sudo gpg --dearmor -o /usr/share/keyrings/elasticsearch-keyring.gpg');
-        server_run($c, 'echo "deb [signed-by=/usr/share/keyrings/elasticsearch-keyring.gpg] https://artifacts.elastic.co/packages/9.x/apt stable main" | sudo tee /etc/apt/sources.list.d/elastic-9.x.list');
-        server_run($c, 'sudo apt-get update');
-        expect(str_contains(in_container($c, 'apt-cache policy elasticsearch'), 'artifacts.elastic.co/packages/9.x'), 'apt does not read the repository of Elasticsearch 9.');
-    });
     $r->verified('Elasticsearch 5.6', $where, static function () use ($c, $version): void {
-        // The repository of the 9 first (step 51): the 5.6 would be upgraded to its version
-        server_run($c, 'sudo rm -f /etc/apt/sources.list.d/elastic-9.x.list /usr/share/keyrings/elasticsearch-keyring.gpg');
-        server_run($c, 'sudo apt-get update');
-        expect(!str_contains(in_container($c, 'apt-cache policy elasticsearch'), 'artifacts.elastic.co/packages/9.x'), 'apt still reads the repository of Elasticsearch 9.');
         stop_elasticsearch($c, '/run/elasticsearch/elasticsearch.pid');
         server_run($c, 'sudo apt-get purge elasticsearch');
         server_run($c, 'sudo rm -rf /var/lib/elasticsearch /etc/elasticsearch');
@@ -481,6 +471,13 @@ function elasticsearch_checks(Report $r): void
         $indices = in_container($c, "curl -s 'http://127.0.0.1:9200/_cat/indices?v'");
         expect(1 === preg_match('{ladb_rehearsal\s+\S+\s+\d+\s+\d+\s+1\s}', $indices), "The 5.6 has not its index any more:\n{$indices}");
         guide_has("curl -s 'http://127.0.0.1:9200/_cat/indices?v'");
+    });
+    // After R5: the rollback is over before the reopening, step 51 comes after it
+    $r->verified('Dépôt d\'Elasticsearch 9', $where, static function () use ($c): void {
+        server_run($c, 'wget -qO - https://artifacts.elastic.co/GPG-KEY-elasticsearch | sudo gpg --dearmor -o /usr/share/keyrings/elasticsearch-keyring.gpg');
+        server_run($c, 'echo "deb [signed-by=/usr/share/keyrings/elasticsearch-keyring.gpg] https://artifacts.elastic.co/packages/9.x/apt stable main" | sudo tee /etc/apt/sources.list.d/elastic-9.x.list');
+        server_run($c, 'sudo apt-get update');
+        expect(str_contains(in_container($c, 'apt-cache policy elasticsearch'), 'artifacts.elastic.co/packages/9.x'), 'apt does not read the repository of Elasticsearch 9.');
     });
 }
 

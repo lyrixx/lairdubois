@@ -300,10 +300,10 @@ castor qa:delivery-rehearsal-destroy          # stack, copie en 3.4 et conteneur
   de maintenance servie par nginx (503 et `Retry-After`, sur `/`, une URL en `.html` et une
   image). Elasticsearch, dans un conteneur Debian 13 : la 5.6 de son paquet, avec un Java 8
   (Temurin) réglé dans `/etc/default/elasticsearch`, un réglage de systemd et un index, mise de
-  côté et purgée par le guide, puis la 9 installée, configurée et démarrée, son dépôt ajouté
-  (étape 51), puis R5 : le dépôt retiré, la 5.6 réinstallée depuis son paquet, alors qu'un compte
-  système a pris entre-temps le numéro de l'utilisateur `elasticsearch` (les `chown` le lui
-  rendent), retrouve son Java, son réglage de systemd et son index. P7 : la commande du guide sur
+  côté et purgée par le guide, puis la 9 installée, configurée et démarrée, puis R5 : la 5.6
+  réinstallée depuis son paquet, alors qu'un compte système a pris entre-temps le numéro de
+  l'utilisateur `elasticsearch` (les `chown` le lui rendent), retrouve son Java, son réglage de
+  systemd et son index ; ensuite le dépôt de la 9 (étape 51). P7 : la commande du guide sur
   le `composer.lock` du commit livré, comparée aux versions instables du lock ; une version
   instable fait échouer l'étape.
 - Étape 52, dans `after` : `chromium_sandbox: true`, `cache:clear`, puis les cinq services des
@@ -315,11 +315,11 @@ castor qa:delivery-rehearsal-destroy          # stack, copie en 3.4 et conteneur
   fin du cron, acquitte le message et sort en 0.
 - Pas joués : la montée de Debian, la crontab (et les autres crontabs), `timedatectl`, l'échange
   de vhost de la maintenance, systemd et les scripts de maintenance (seulement `bash -n` ;
-  `systemctl enable php7.3-fpm` de R7, `systemctl restart` et `stop` des étapes 52 et 55), Postfix
-  et le relais (le mail de test de l'étape 44 va dans Mailpit), les durées et les volumes de la
-  prod. L'effet du `consumer_timeout` sur un cron de plus de 30 minutes n'est pas joué dans la
-  répétition : vérifié à part (#312), sur RabbitMQ 3.10 et 4.0 jetables, avec un message pris
-  comme le fait Messenger (`basic.get`), gardé au-delà du délai.
+  `systemctl restart` et `stop` des étapes 52 et 55), Postfix et le relais (le mail de test de
+  l'étape 44 va dans Mailpit), les durées et les volumes de la prod. L'effet du `consumer_timeout`
+  sur un cron de plus de 30 minutes n'est pas joué dans la répétition : vérifié à part (#312), sur
+  RabbitMQ 3.10 et 4.0 jetables, avec un message pris comme le fait Messenger (`basic.get`),
+  gardé au-delà du délai.
 
 ## Prod
 
