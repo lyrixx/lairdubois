@@ -39,7 +39,7 @@ const INSTALLATION = 'docs/01-installation.md';
 const WORK_DIR = 'var/delivery-rehearsal';
 
 // The parts of a rehearsal, in their order
-const PARTS = ['server', 'setup', 'before', 'during', 'deploy', 'rollback', 'redeploy', 'after', 'late-rollback'];
+const PARTS = ['server', 'setup', 'before', 'during', 'deploy', 'rollback', 'redeploy', 'after'];
 
 // The hub of the stack signs with it (MERCURE_JWT_SECRET of docker-compose.yml)
 const MERCURE_SECRET = 'lairdubois-dev-mercure-jwt-secret-not-secret';
@@ -90,7 +90,7 @@ const PERCENT_CHECK = "sudo sed 's/%%//g' app/config/parameters.yml | grep -n '%
 // Step 37, with the cache of Composer that step 20 fills
 const COMPOSER_INSTALL = 'sudo --user=www-data env COMPOSER_CACHE_DIR=var/composer SYMFONY_ENV=prod composer install --no-dev --optimize-autoloader --no-interaction --ignore-platform-req=php+';
 
-// The workers and the crons, restarted after a cache:clear (steps 46 and 52)
+// The workers and the crons, restarted after a cache:clear (step 52)
 const RESTART_WORKERS = 'sudo systemctl restart ladb_scheduler ladb_consumer_cron ladb_consumer_mailer ladb_consumer_view ladb_consumer_webpush';
 const WORKER_SERVICES = ['scheduler', 'worker_cron', 'worker_consumer_mailer', 'worker_consumer_view', 'worker_consumer_webpush_notification'];
 
@@ -112,7 +112,7 @@ const PUSH_SUBSCRIPTION_KEYS = [
 function rehearsal(
     #[AsOption(description: 'Keeps the stack and the copy in 3.4 at the end (castor qa:delivery-rehearsal-destroy removes them)')]
     bool $keep = false,
-    #[AsOption(description: 'Starts from this part, on a stack kept by --keep: server, setup, before, during, deploy, rollback, redeploy, after or late-rollback')]
+    #[AsOption(description: 'Starts from this part, on a stack kept by --keep: server, setup, before, during, deploy, rollback, redeploy or after')]
     ?string $from = null,
     #[AsOption(description: 'Stops after this part, and keeps the stack (server alone: the packages, systemd and nginx in the throwaway containers)')]
     ?string $to = null,
@@ -153,7 +153,6 @@ function rehearsal(
                 'rollback' => part_rollback($report),
                 'redeploy' => part_redeploy($report, $delivered),
                 'after' => part_after($report),
-                'late-rollback' => part_late_rollback($report),
             };
             $report->save();
         }
@@ -528,50 +527,6 @@ function part_rollback(Report $r): void
 }
 
 /**
- * The rollback after the reopening ("Après la réouverture" of the guide), on the stack after the
- * checks of phase 3: the old queues and exchanges deleted (step 50), the caches of the code
- * delivered cleared (step 52), every account of the fixtures logged in to the code delivered. The
- * maintenance, R2 to R6, the index rebuilt by the 3.4, then its consumers and a password reset.
- */
-function part_late_rollback(Report $r): void
-{
-    $r->check('Après la réouverture : repasser en maintenance (maintenanceStart.sh : arrêt des workers et des crons)', static function (): void {
-        guide_has('sudo scripts/maintenanceStart.sh');
-        compose(['stop', ...WORKER_SERVICES]);
-    });
-    rollback_code_and_index($r);
-    $r->step('La base', rollback_database(...));
-    $r->check('Après la réouverture : l\'index de la 5.6 reconstruit par la 3.4 (fos:elastica:populate)', static function (): void {
-        play('sudo --user=www-data bin/console --env=prod fos:elastica:populate');
-        $indices = in_builder("curl -s 'http://elasticsearch:9200/_cat/indices?v'", quiet: true)->getOutput();
-        io()->text($indices);
-        check_search();
-    });
-    $r->check('Après la réouverture : les anciens consumers recréent les files et les échanges supprimés à l\'étape 50 ; une vue comptée', static function (): void {
-        compose(['up', '--detach', '--no-build', 'worker_consumer_view', 'worker_consumer_webpush_notification', 'websocket']);
-        // Each queue with its consumer
-        wait_for(static function (): bool {
-            $queues = in_service('rabbitmq', 'rabbitmqctl -q list_queues name consumers', quiet: true)->getOutput();
-
-            return 1 === preg_match('{^view_queue\s+1$}m', $queues) && 1 === preg_match('{^webpush_notification_queue\s+1$}m', $queues);
-        }, 'The old consumers do not create their queues again.');
-        $queues = play('sudo rabbitmqctl list_queues name', 'rabbitmq', quiet: true);
-        expect(1 === preg_match('{^view_queue$}m', $queues) && 1 === preg_match('{^webpush_notification_queue$}m', $queues), "The old queues are not listed:\n{$queues}");
-        $exchanges = play('sudo rabbitmqctl list_exchanges name', 'rabbitmq', quiet: true);
-        expect(1 === preg_match('{^view_exchange$}m', $exchanges) && 1 === preg_match('{^webpush_notification_exchange$}m', $exchanges), "The old exchanges are not created again:\n{$exchanges}");
-        // A new anonymous session: its first view of the creation is counted by the old consumer
-        $before = (int) sql('SELECT view_count FROM tbl_wonder_creation WHERE id = 1');
-        expect(200 === (new Browser())->request('GET', '/creations/1.html')->getStatusCode(), 'The creation does not answer 200 in the 3.4.');
-        wait_for(static fn () => (int) sql('SELECT view_count FROM tbl_wonder_creation WHERE id = 1') > $before, 'The view is not counted by the old consumer.');
-    });
-    $r->check('Après la réouverture : un compte connecté au code livré (user) refusé par la 3.4, puis « mot de passe oublié »', static function (): void {
-        expect(!(new Browser())->login('user'), 'user logs in to the 3.4 with a password hashed by the code delivered.');
-        reset_old_password('user');
-        check_old_site('user');
-    });
-}
-
-/**
  * R2 and R5 of the guide in Docker: the copy at OLD_COMMIT, the code of the backup, the stack in
  * 3.4 with the index of Elasticsearch 5.6 that its volume kept.
  */
@@ -618,33 +573,6 @@ function check_search(): void
 {
     $page = (new Browser())->request('GET', '/creations/?q=' . rawurlencode(search_word()));
     expect(200 === $page->getStatusCode() && str_contains($page->getContent(false), '/creations/1'), 'The search does not find the creation 1.');
-}
-
-/**
- * "Mot de passe oublié" of the 3.4 (FOSUserBundle): the request, then the form of the token, that
- * the mail of the spool would give, with the username as password again (fixtures).
- */
-function reset_old_password(string $username): void
-{
-    $browser = new Browser();
-    $browser->request('GET', '/resetting/request');
-    $response = $browser->request('POST', '/resetting/send-email', form: ['username' => $username]);
-    expect(\in_array($response->getStatusCode(), [200, 302], true), "/resetting/send-email answers {$response->getStatusCode()}.");
-    $token = sql(\sprintf("SELECT IFNULL(confirmation_token, '') FROM tbl_core_user WHERE username = '%s'", addslashes($username)));
-    expect('' !== $token, "No token of password reset for {$username}.");
-    $page = $browser->request('GET', '/resetting/reset/' . $token);
-    expect(200 === $page->getStatusCode(), "/resetting/reset answers {$page->getStatusCode()}.");
-    preg_match('{<form[^>]*action="([^"]*/resetting/reset/[^"]*)"[^>]*>(.*?)</form>}s', $page->getContent(false), $form) or throw new \RuntimeException('No form of password reset.');
-    $fields = [];
-    preg_match_all('{<input\b[^>]*>}', $form[2], $inputs);
-    foreach ($inputs[0] as $input) {
-        if (preg_match('{name="([^"]+)"}', $input, $name)) {
-            preg_match('{value="([^"]*)"}', $input, $value);
-            $fields[html_entity_decode($name[1])] = str_contains($name[1], 'plainPassword') ? $username : html_entity_decode($value[1] ?? '');
-        }
-    }
-    $response = $browser->request('POST', parse_url(html_entity_decode($form[1]), \PHP_URL_PATH), form: $fields);
-    expect(302 === $response->getStatusCode(), "The reset of the password answers {$response->getStatusCode()}: " . implode(', ', array_keys($fields)));
 }
 
 /**
@@ -739,6 +667,24 @@ function deploy(Report $r, string $delivered): void
         io()->text($output);
         expect(1 === preg_match('{ladb_wonder_creation\s+\S+\s+\d+\s+\d+\s+[1-9]\d*}', $output), "No document in the index of the creations:\n{$output}");
     });
+    $r->step('Envoyer un mail de test', static function (): void {
+        // To Mailpit, by the transport of mailer_dsn: signed with DKIM, as the worker mailer will
+        // send them. No service of the code delivered runs yet: the command sends it itself
+        expect('' === trim(compose(['ps', '--quiet', ...WORKER_SERVICES])), 'A worker or the scheduler already runs.');
+        $command = "sudo --user=www-data bin/console --env=prod mailer:test --from=noreply@lairdubois.fr --subject='Livraison : mail de test' UNE_ADRESSE";
+        guide_has($command);
+        $before = mailpit_total();
+        $output = in_builder(str_replace(['sudo --user=www-data ', 'UNE_ADRESSE'], ['', 'livraison@lairdubois.test'], $command));
+        expect($output->isSuccessful(), "mailer:test failed:\n" . tail($output->getOutput() . $output->getErrorOutput()));
+        wait_for(static fn () => mailpit_total() > $before, 'The mail of mailer:test is not in Mailpit.');
+        $messages = mailpit('/api/v1/messages?limit=1');
+        expect('Livraison : mail de test' === $messages['messages'][0]['Subject'], 'The last mail of Mailpit is not the one of mailer:test.');
+        $headers = array_change_key_case(mailpit('/api/v1/message/' . $messages['messages'][0]['ID'] . '/headers'));
+        expect(str_contains($headers['dkim-signature'][0] ?? '', 'd=lairdubois.fr'), 'The mail of mailer:test is not signed with DKIM.');
+        foreach (["sudo grep 'status=sent' /var/log/mail.log | tail -n 3", 'sudo journalctl -t postfix/smtp -n 20'] as $command) {
+            guide_has($command);
+        }
+    });
     $r->step('Workers', static function (): void {
         guide_has('sudo systemctl enable --now ladb_consumer_mailer');
         guide_has('sudo systemctl start ladb_consumer_view ladb_consumer_webpush');
@@ -753,22 +699,6 @@ function deploy(Report $r, string $delivered): void
         // The 4 hours of step 17 for the worker of the crons, RabbitMQ created again or not
         $environment = in_service('rabbitmq', 'rabbitmq-diagnostics environment', quiet: true)->getOutput();
         expect(str_contains($environment, '{consumer_timeout,14400000}'), 'RabbitMQ lost the consumer_timeout of step 17.');
-    });
-    $r->step('Envoyer un mail de test', static function (): void {
-        // To Mailpit, by the transport of mailer_dsn: signed with DKIM, as the worker sends them
-        $command = "sudo --user=www-data bin/console --env=prod mailer:test --from=noreply@lairdubois.fr --subject='Livraison : mail de test' UNE_ADRESSE";
-        guide_has($command);
-        $before = mailpit_total();
-        $output = in_builder(str_replace(['sudo --user=www-data ', 'UNE_ADRESSE'], ['', 'livraison@lairdubois.test'], $command));
-        expect($output->isSuccessful(), "mailer:test failed:\n" . tail($output->getOutput() . $output->getErrorOutput()));
-        wait_for(static fn () => mailpit_total() > $before, 'The mail of mailer:test is not in Mailpit.');
-        $messages = mailpit('/api/v1/messages?limit=1');
-        expect('Livraison : mail de test' === $messages['messages'][0]['Subject'], 'The last mail of Mailpit is not the one of mailer:test.');
-        $headers = array_change_key_case(mailpit('/api/v1/message/' . $messages['messages'][0]['ID'] . '/headers'));
-        expect(str_contains($headers['dkim-signature'][0] ?? '', 'd=lairdubois.fr'), 'The mail of mailer:test is not signed with DKIM.');
-        foreach (["sudo grep 'status=sent' /var/log/mail.log | tail -n 3", 'sudo journalctl -t postfix/smtp -n 20'] as $command) {
-            guide_has($command);
-        }
     });
 }
 

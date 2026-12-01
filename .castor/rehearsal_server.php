@@ -261,7 +261,7 @@ function server_checks(Report $r, string $debian): void
         install_units($c);
         $verify = server_run($c, 'sudo systemd-analyze verify /etc/systemd/system/ladb_*.service', allowFailure: true);
         expect('' === trim($verify), "systemd-analyze verify:\n{$verify}");
-        // The units of master, kept by step 3: those the seds of step 44 change
+        // The units of master, kept by step 3: those the seds of step 45 change
         in_container($c, 'mkdir -p ~/ladb-backup && cp /rehearsal/units-master/ladb_consumer_view.service /rehearsal/units-master/ladb_consumer_webpush.service ~/ladb-backup/');
         $execStart = server_run($c, 'grep ExecStart ~/ladb-backup/ladb_consumer_view.service ~/ladb-backup/ladb_consumer_webpush.service');
         expect(str_contains($execStart, 'rabbitmq:consumer view') && str_contains($execStart, 'rabbitmq:consumer webpush_notification'), "The units of master:\n{$execStart}");
