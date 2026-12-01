@@ -1476,8 +1476,9 @@ arrière ») :
 sudo rm -rf /var/lib/elasticsearch-5.6 /etc/elasticsearch-5.6 /etc/nginx/sites-available/www.lairdubois.fr.conf.livraison
 ```
 
-Puis les paquets de l'ancien PHP, le Java 8 d'Elasticsearch 5.6 et `~/ladb-backup`. Répétition :
-non jouée. (#318)
+Puis les paquets de l'ancien PHP et le Java 8 d'Elasticsearch 5.6. `~/ladb-backup` part en
+dernier, quand on est sûr de ne plus en avoir besoin : il a les seules sauvegardes de la base
+d'avant la migration (étapes 18, 22 et 28). Répétition : non jouée. (#318)
 
 ### 55. À savoir pour la suite
 
