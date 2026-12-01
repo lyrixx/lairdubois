@@ -267,7 +267,7 @@ Vérification :
 - la cinquième affiche les lignes de la crontab de www-data qui ne sont pas des crons du site (une
   sauvegarde…) : l'étape 24 les garde ;
 - la dernière affiche `Timezone=Europe/Paris`. La crontab tourne à l'heure du serveur, et le code
-  livré lance les crons à l'heure de Paris (étape 45) : sur un serveur à une autre heure
+  livré lance les crons à l'heure de Paris (étape 46) : sur un serveur à une autre heure
   (`Etc/UTC`), la lettre de la semaine et les mails de notifications partiraient une ou deux heures
   plus tôt ou plus tard. Sinon : ne pas livrer, envoyer la sortie.
 
@@ -405,7 +405,7 @@ sudo grep -E '^\s*mailer_' app/config/parameters.yml
 
 Le relais voit passer les mails au même débit qu'avant : 100 toutes les 2 minutes au plus, comme le
 spool (étape 55). Répétition : jouée pour les `mailer_*` (un SMTP local sur le port 25 : Mailpit à
-la place de Postfix) ; Postfix non joué. Le vrai envoi est vérifié à l'étape 46. (#19, #180, #312)
+la place de Postfix) ; Postfix non joué. Le vrai envoi est vérifié à l'étape 44. (#19, #180, #312)
 
 ### 11. Paramètres du code livré
 
@@ -504,7 +504,7 @@ pool et de son `php.ini`). (#312)
 
 Les fichiers de `docs/01-installation.md` du code livré : `ladb_consumer_mailer` (étape 14.3),
 `ladb_scheduler` et `ladb_consumer_cron` (étapes 13.1 et 13.2). Ils ne sont ni activés ni
-démarrés : ils le sont aux étapes 44 et 45.
+démarrés : ils le sont aux étapes 45 et 46.
 
 ```bash
 sudo nano /etc/systemd/system/ladb_consumer_mailer.service
@@ -512,7 +512,7 @@ sudo nano /etc/systemd/system/ladb_scheduler.service
 sudo nano /etc/systemd/system/ladb_consumer_cron.service
 ```
 
-Les unités existantes et le compte du site sur RabbitMQ, dont l'étape 44 dépend :
+Les unités existantes et le compte du site sur RabbitMQ, dont l'étape 45 dépend :
 
 ```bash
 grep ExecStart ~/ladb-backup/ladb_consumer_view.service ~/ladb-backup/ladb_consumer_webpush.service
@@ -521,10 +521,10 @@ sudo rabbitmqctl list_permissions
 
 Vérification : `sudo systemd-analyze verify /etc/systemd/system/ladb_*.service` n'affiche rien ;
 les deux `ExecStart` finissent par `rabbitmq:consumer view` et
-`rabbitmq:consumer webpush_notification`, que l'étape 44 remplace par `sed` ; le compte
+`rabbitmq:consumer webpush_notification`, que l'étape 45 remplace par `sed` ; le compte
 `rabbitmq_user` de `parameters.yml` a `.*` dans les trois colonnes (`configure`, `write`, `read`) :
 Messenger crée ses échanges et ses files (`mailer`, `view`, `webpush_notification`, `cron`,
-`delays`) à leur premier message. Sinon : noter la ligne `ExecStart`, l'étape 44 se fait alors à la
+`delays`) à leur premier message. Sinon : noter la ligne `ExecStart`, l'étape 45 se fait alors à la
 main, ou donner les droits au compte (`sudo rabbitmqctl set_permissions -p / LE_COMPTE '.*' '.*' '.*'`).
 Répétition : vérifiée autrement (conteneurs Debian 13 et 12 : `systemd-analyze verify` de toutes
 les unités) ; les droits sont ceux du compte de la stack. (#19, #185, #300, #312)
@@ -781,7 +781,7 @@ s'appliquerait à la 9 : l'étape 29 met les deux de côté. Répétition : vér
 
 ### 17. Durée du cron le plus long
 
-Le code livré lance les crons l'un après l'autre, dans un seul worker (étape 45), qui garde le
+Le code livré lance les crons l'un après l'autre, dans un seul worker (étape 46), qui garde le
 message d'un cron sans l'acquitter tant qu'il tourne. RabbitMQ ferme le canal d'un worker qui
 garde un message plus de 30 minutes (`consumer_timeout`, de 3.10 à 4.0) : le cron va au bout, mais
 le worker s'arrête en erreur en acquittant son message, que systemd relance ; le message, rendu à
@@ -958,7 +958,7 @@ Vérification : `sudo grep -rs 'bin/console' /etc/crontab /etc/cron.d/ /var/spoo
 n'affiche rien, et `sudo crontab -u www-data -l` n'a plus que les lignes de l'étape 3 qui ne sont
 pas des crons du site. Puis attendre la fin des crons en cours :
 `pgrep -a -u www-data -f 'bin/console --env=prod (ladb|swiftmailer):'` n'affiche plus rien. Les
-crons reviennent à l'étape 45, en services. Relance : oui. Répétition : non jouée (pas de crontab
+crons reviennent à l'étape 46, en services. Relance : oui. Répétition : non jouée (pas de crontab
 dans Docker). (#300, #312)
 
 ### 25. Vider le spool de Swiftmailer
@@ -1267,7 +1267,27 @@ Tant qu'elle tourne, les listes et la recherche sont vides ou en erreur. Vérifi
 Durée : 6 s sur les fixtures ; voir « Durée de la coupure » pour la prod. Relance : oui, les index
 sont recréés. Répétition : jouée. (#31, #204)
 
-### 44. Workers
+### 44. Envoyer un mail de test
+
+Un mail par le transport de `mailer_dsn`, comme le worker `mailer` les enverra, à une adresse de
+celui qui livre (à la place de `UNE_ADRESSE`). La commande l'envoie elle-même : le test se fait
+avant de démarrer les workers et les crons.
+
+```bash
+sudo --user=www-data bin/console --env=prod mailer:test --from=noreply@lairdubois.fr --subject='Livraison : mail de test' UNE_ADRESSE
+```
+
+Vérification : la commande finit sans erreur, le mail arrive dans la boîte de cette adresse, son
+original (« Afficher l'original » dans Gmail) a `DKIM: 'PASS'` pour `lairdubois.fr`, et
+`sudo grep 'status=sent' /var/log/mail.log | tail -n 3` (`sudo journalctl -t postfix/smtp -n 20`
+sans rsyslog) a la ligne de son envoi au relais. Sinon : ne pas aller plus loin, lire
+`/var/log/mail.log` et `var/logs/prod.log`. Un `mailer_dsn` à corriger (étapes 10 et 11) se
+prend en compte par `sudo --user=www-data bin/console --env=prod cache:clear`, avant de relancer
+le test. Aucun service du code livré ne tourne encore : rien à redémarrer, et les workers, démarrés
+ensuite, lisent le DSN corrigé. Relance : oui. Répétition : jouée, avant les workers (le mail
+arrive dans Mailpit, signé DKIM) ; Postfix et le relais non joués. (#19, #180, #312, #314, #318)
+
+### 45. Workers
 
 Les deux consumers existants changent de commande, et celui des mails (étape 13) démarre :
 
@@ -1287,7 +1307,7 @@ jouée (services Docker) ; les deux `sed` appliqués aux unités de `master` don
 `docs/01-installation.md`, vérifiées par `systemd-analyze verify` (conteneurs Debian 13 et 12).
 (#19, #22, #152, #185)
 
-### 45. Crons
+### 46. Crons
 
 ```bash
 sudo systemctl enable --now ladb_scheduler ladb_consumer_cron
@@ -1302,30 +1322,10 @@ passage (limite d'ip-api.com). Relance : oui. Répétition : jouée (services Do
 `ladb:cron:notification:populate` mis dans la file par le scheduler et lancé par le worker).
 (#71, #94, #300, #303)
 
-### 46. Envoyer un mail de test
-
-Un mail par le transport de `mailer_dsn`, comme le worker `mailer` les envoie, à une adresse de
-celui qui livre (à la place de `UNE_ADRESSE`) :
-
-```bash
-sudo --user=www-data bin/console --env=prod mailer:test --from=noreply@lairdubois.fr --subject='Livraison : mail de test' UNE_ADRESSE
-```
-
-Vérification : la commande finit sans erreur, le mail arrive dans la boîte de cette adresse, son
-original (« Afficher l'original » dans Gmail) a `DKIM: 'PASS'` pour `lairdubois.fr`, et
-`sudo grep 'status=sent' /var/log/mail.log | tail -n 3` (`sudo journalctl -t postfix/smtp -n 20`
-sans rsyslog) a la ligne de son envoi au relais. Sinon : ne pas rouvrir, lire
-`/var/log/mail.log` et `var/logs/prod.log`. Un `mailer_dsn` à corriger (étapes 10 et 11) se
-prend en compte par `sudo --user=www-data bin/console --env=prod cache:clear`, puis le
-redémarrage des workers et des crons, qui gardent sinon l'ancien container (étape 52) :
-`sudo systemctl restart ladb_scheduler ladb_consumer_cron ladb_consumer_mailer ladb_consumer_view ladb_consumer_webpush`,
-avant de relancer le test : un mail qui n'arrive pas au relais est rejoué 5 fois en 2 heures, puis
-perdu. Relance : oui. Répétition : jouée (le mail arrive dans Mailpit, signé DKIM) ; Postfix et le
-relais non joués. (#19, #180, #312, #314)
-
 ### 47. Rouvrir le site
 
-C'est le dernier moment pour revenir en arrière sans perte (voir « Retour arrière »).
+C'est le dernier moment pour revenir en arrière : il n'y en a plus une fois le site rouvert (voir
+« Retour arrière »).
 
 ```bash
 sudo scripts/maintenanceStop.sh
@@ -1449,7 +1449,6 @@ est la commande de l'étape 37, et `ladb-assets`, nouveau, celles de l'étape 38
 refuse deux dépendances en PHP 8.5.
 
 ```bash
-cp -a ~/.bash_aliases ~/ladb-backup/bash_aliases
 nano ~/.bash_aliases
 ```
 
@@ -1468,14 +1467,18 @@ chacun. Répétition : vérifiée autrement (conteneur Debian 13 : les alias de 
 `~/.bash_aliases`, ces deux lignes changées, puis la vérification n'affiche rien ; sur les alias de
 `master`, elle cite ces deux lignes). (#314)
 
-### 54. Ménage, quand le retour arrière n'est plus envisagé
+### 54. Ménage
+
+Ce que gardait le retour arrière, qui n'existe plus une fois le site rouvert (voir « Retour
+arrière ») :
 
 ```bash
 sudo rm -rf /var/lib/elasticsearch-5.6 /etc/elasticsearch-5.6 /etc/nginx/sites-available/www.lairdubois.fr.conf.livraison
 ```
 
-Puis les paquets de l'ancien PHP, le Java 8 d'Elasticsearch 5.6 et `~/ladb-backup`. Répétition :
-non jouée.
+Puis les paquets de l'ancien PHP et le Java 8 d'Elasticsearch 5.6. `~/ladb-backup` part en
+dernier, quand on est sûr de ne plus en avoir besoin : il a les seules sauvegardes de la base
+d'avant la migration (étapes 18, 22 et 28). Répétition : non jouée. (#318)
 
 ### 55. À savoir pour la suite
 
@@ -1510,7 +1513,7 @@ non jouée.
   rejoué 5 fois en environ 2 h (files `delay_mailer_*`), puis supprimé avec un log critical ; si
   RabbitMQ est injoignable, le mail part en direct, sans attendre, avec un warning. Surveiller la
   place disque de RabbitMQ le vendredi (la lettre y met tous ses mails d'un coup), et laisser le
-  worker vider la file avant chaque saut de Symfony. `mailer:test` (étape 46) vérifie l'envoi.
+  worker vider la file avant chaque saut de Symfony. `mailer:test` (étape 44) vérifie l'envoi.
   (#19, #180, #312)
 - `doctrine:query:sql` est dépréciée : `dbal:run-sql` la remplace. (#190)
 
@@ -1555,16 +1558,7 @@ sudo systemctl daemon-reload
 
 R5. Elasticsearch 5.6 :
 
-D'abord le dépôt de la 9, si l'étape 51 l'a ajouté : sinon, la mise à jour suivante des paquets
-remonterait la 5.6 en 9.
-
-```bash
-sudo rm -f /etc/apt/sources.list.d/elastic-9.x.list /usr/share/keyrings/elasticsearch-keyring.gpg
-sudo apt-get update
-```
-
-Vérification : `apt-cache policy elasticsearch` ne cite plus `artifacts.elastic.co/packages/9.x`.
-Puis arrêter la 9 et la désinstaller, réinstaller la 5.6 depuis le paquet de l'étape 16 (`5.6.16`
+Arrêter la 9 et la désinstaller, puis réinstaller la 5.6 depuis le paquet de l'étape 16 (`5.6.16`
 remplacé par sa version), et lui rendre ses dossiers et ses réglages :
 
 ```bash
@@ -1612,7 +1606,6 @@ dans la sauvegarde de l'étape 18. Vérification :
 R7. Les services et les crons de la 3.4 :
 
 ```bash
-sudo systemctl enable --now php7.3-fpm
 sudo systemctl enable --now ladb_websocket
 sudo systemctl start ladb_consumer_view ladb_consumer_webpush
 sudo crontab -u www-data ~/ladb-backup/crontab-www-data
@@ -1620,14 +1613,10 @@ sudo scripts/maintenanceStop.sh
 ```
 
 Et les crons retirés d'un autre fichier à l'étape 24 : le remettre depuis `~/ladb-backup`. Le
-`maintenanceStop.sh` est alors celui de la 3.4 : il redémarre `php7.3-fpm` sans l'activer, et
-l'étape 48 l'a peut-être désactivé, d'où le premier `enable` (sans lui, il ne repartirait pas après
-un redémarrage du serveur). Vérification : `systemctl is-enabled php7.3-fpm ladb_websocket`
-affiche deux fois `enabled`, et `sudo rabbitmqctl list_queues name` liste `view_queue` et
-`webpush_notification_queue` (les anciens consumers les recréent à leur démarrage, après
-l'étape 50 qui les supprime). Puis le site répond, on se connecte. Un compte qui s'est connecté au
-code livré pendant la maintenance (pour tester) ne se connecte plus : son mot de passe est à
-refaire par « mot de passe oublié ».
+`maintenanceStop.sh` est alors celui de la 3.4. Vérification : `systemctl is-enabled ladb_websocket`
+affiche `enabled`, puis le site répond, on se connecte. Un compte qui s'est connecté au code livré
+pendant la maintenance (pour tester) ne se connecte plus : son mot de passe est à refaire par
+« mot de passe oublié ».
 
 Répétition : jouée de R2 à R6 juste avant la réouverture, après les migrations et un premier
 démarrage des workers et des crons, puis le code livré est déployé à nouveau. La 3.4 connecte un
@@ -1635,52 +1624,14 @@ compte qui ne s'est pas encore connecté au code livré, affiche ses pages, écr
 trouve ses contenus dans l'index 5.6, et `doctrine:migrations:status` retrouve ses 51 migrations ;
 un compte qui s'est connecté au code livré est refusé ; au second déploiement,
 `doctrine:migrations:migrate` rejoue les quatre migrations sur les tables que R6 a remises. R5 est
-vérifiée autrement (conteneur Debian 13 : le dépôt de la 9 retiré, puis la 5.6 réinstallée depuis
-son paquet, alors qu'un autre compte a pris le numéro de l'utilisateur `elasticsearch`, retrouve son
-Java, ses données et son index). R1, R3, R4 et R7 (systemd, crontab) ne sont pas joués tels quels.
+vérifiée autrement (conteneur Debian 13 : la 5.6 réinstallée depuis son paquet, alors qu'un autre
+compte a pris le numéro de l'utilisateur `elasticsearch`, retrouve son Java, ses données et son
+index). R1, R3, R4 et R7 (systemd, crontab) ne sont pas joués tels quels.
 
 ### Après la réouverture
 
-Le retour arrière n'est plus sans perte :
-
-- chaque compte qui se connecte au code livré voit son mot de passe refait en interne (le hash de
-  FOSUserBundle, sha512, devient un hash bcrypt). La 3.4 ne sait pas le lire : après un retour, ces
-  membres ne peuvent plus se connecter sans passer par « mot de passe oublié » ;
-- les mails en attente dans la file `mailer`, et les vues et notifications des files `view` et
-  `webpush_notification`, ne sont pas lus par la 3.4 ;
-- les contenus créés depuis manquent dans l'index 5.6, jusqu'à un `fos:elastica:populate` de la
-  3.4 (plus bas) ;
-- les abonnements web push pris depuis la réouverture : R6 rend la table d'avant la maintenance ;
-- tous les membres sont déconnectés une seconde fois.
-
-Plus le site reste ouvert, plus il y a de comptes concernés : un retour arrière après la
-réouverture se décide vite. Après le ménage de l'étape 54, il n'est plus possible : les données
-d'Elasticsearch 5.6 et l'ancien PHP sont partis.
-
-Ce sont les étapes R1 à R7, avec deux de plus. D'abord, repasser en maintenance, par le script du
-code livré, qui arrête aussi les workers et les crons :
-
-```bash
-sudo scripts/maintenanceStart.sh
-```
-
-Il attend la fin du cron en cours, une heure au plus (étape 55). Vérification : celle de
-l'étape 23, la page de maintenance en 503. Puis R1 à R6. Ensuite, avant R7, l'index de la 5.6
-reconstruit par la 3.4, pour les contenus créés depuis la réouverture (la recherche et les listes
-ne marchent pas tant qu'il tourne, comme à l'étape 43) :
-
-```bash
-sudo --user=www-data bin/console --env=prod fos:elastica:populate
-```
-
-Vérification : `curl -s 'http://127.0.0.1:9200/_cat/indices?v'` liste les index de la 5.6, avec
-leurs documents. Puis R7, et, si l'étape 53 est faite, les anciens alias :
-`cp -a ~/ladb-backup/bash_aliases ~/.bash_aliases`.
-
-Répétition : jouée après les vérifications de la phase 3 et les étapes 49, 50 et 52 (les files et
-les échanges de la 3.4 supprimés, le cache du code livré vidé, chaque compte des fixtures connecté
-au code livré) : les services du code livré arrêtés, R2, R5 et R6, puis l'index reconstruit par la
-3.4, qui y trouve ses contenus ; ses consumers recréent leurs files et leurs échanges, et une vue
-est comptée ; un compte connecté au code livré est refusé, repasse par « mot de passe oublié » et
-se connecte. Le dépôt de la 9 retiré par R5 est vérifié autrement (conteneur Debian 13) ;
-`maintenanceStart.sh`, R1, R3, R4 et R7 (systemd, crontab) ne sont pas joués tels quels.
+Pas de retour arrière une fois le site rouvert. La livraison est d'abord jouée sur la préprod, et
+revenir à la 3.4 perdrait ce que le site a fait depuis : les mots de passe refaits par le code
+livré, que la 3.4 ne lit pas, les mails et les vues en attente, les abonnements web push. Un
+problème découvert ensuite se corrige dans le code, qui se redéploie comme tout déploiement
+(étape 55). (#318)

@@ -212,11 +212,11 @@ Conventions :
 ## Mise en production
 
 Le guide est `docs/04-delivery.md`, en français, pour Boris : les prérequis, puis trois phases
-(avant la livraison site ouvert, la coupure, après) et le retour arrière. Chaque étape : la
-commande à copier, sa vérification, quoi faire sinon, et ce que la répétition en fait.
-`castor qa:delivery-rehearsal` (`.castor/rehearsal.php`, `rehearsal_server.php`) le rejoue, à la
-main, hors CI : 15 min avec les images dans le cache de Docker (une vingtaine la première fois),
-2 Go de RAM au pic.
+(avant la livraison site ouvert, la coupure, après) et le retour arrière, jusqu'à la réouverture
+seulement (#318). Chaque étape : la commande à copier, sa vérification, quoi faire sinon, et ce
+que la répétition en fait. `castor qa:delivery-rehearsal` (`.castor/rehearsal.php`,
+`rehearsal_server.php`) le rejoue, à la main, hors CI : 15 min avec les images dans le cache de
+Docker (une vingtaine la première fois), 2 Go de RAM au pic.
 
 ```bash
 castor qa:delivery-rehearsal [--keep]         # tout, puis le tableau des étapes (var/delivery-rehearsal/report.md)
@@ -230,9 +230,9 @@ castor qa:delivery-rehearsal-destroy          # stack, copie en 3.4 et conteneur
   (phase 1), `during` (phase 2 jusqu'au déploiement), `deploy` (du déploiement aux crons, puis
   une connexion avant la réouverture), `rollback` (de R2 à R6), `redeploy` (le code livré à
   nouveau, sur la base que R6 a rendue à la 3.4), `after` (les vérifications sur les données
-  migrées, et les étapes 49 à 52), `late-rollback` (le retour arrière après la réouverture). Une
-  étape en échec arrête la répétition, sauf dans `server` et `after` ; après un échec, la stack
-  reste, et `--from` reprend à une partie (`deploy` se rejoue sur lui-même).
+  migrées, et les étapes 49 à 52). Une étape en échec arrête la répétition, sauf dans `server`
+  et `after` ; après un échec, la stack reste, et `--from` reprend à une partie (`deploy` se
+  rejoue sur lui-même).
 - Copie en 3.4 : un worktree git de la copie qui répète (`var/delivery-rehearsal/delivery-rehearsal-<copie>`,
   `main` pour la copie principale), donc son projet Compose (`lairdubois-wt-delivery-rehearsal-<copie>`)
   et ses ports, au commit 479b63ed, le dernier en 3.4 avant 552ee45f. Il a les mêmes versions que
@@ -300,10 +300,10 @@ castor qa:delivery-rehearsal-destroy          # stack, copie en 3.4 et conteneur
   de maintenance servie par nginx (503 et `Retry-After`, sur `/`, une URL en `.html` et une
   image). Elasticsearch, dans un conteneur Debian 13 : la 5.6 de son paquet, avec un Java 8
   (Temurin) réglé dans `/etc/default/elasticsearch`, un réglage de systemd et un index, mise de
-  côté et purgée par le guide, puis la 9 installée, configurée et démarrée, son dépôt ajouté
-  (étape 51), puis R5 : le dépôt retiré, la 5.6 réinstallée depuis son paquet, alors qu'un compte
-  système a pris entre-temps le numéro de l'utilisateur `elasticsearch` (les `chown` le lui
-  rendent), retrouve son Java, son réglage de systemd et son index. P7 : la commande du guide sur
+  côté et purgée par le guide, puis la 9 installée, configurée et démarrée, puis R5 : la 5.6
+  réinstallée depuis son paquet, alors qu'un compte système a pris entre-temps le numéro de
+  l'utilisateur `elasticsearch` (les `chown` le lui rendent), retrouve son Java, son réglage de
+  systemd et son index ; ensuite le dépôt de la 9 (étape 51). P7 : la commande du guide sur
   le `composer.lock` du commit livré, comparée aux versions instables du lock ; une version
   instable fait échouer l'étape.
 - Étape 52, dans `after` : `chromium_sandbox: true`, `cache:clear`, puis les cinq services des
@@ -313,18 +313,13 @@ castor qa:delivery-rehearsal-destroy          # stack, copie en 3.4 et conteneur
   `RunCommandMessage` de `fos:elastica:populate` mis dans la file `cron` par le bus (comme le
   scheduler, `TransportNamesStamp`), puis l'arrêt du worker pendant qu'il le lance : il attend la
   fin du cron, acquitte le message et sort en 0.
-- `late-rollback` : après `after` (files et échanges de la 3.4 supprimés, cache vidé, chaque
-  compte des fixtures connecté au code livré), les services du code livré arrêtés, R2, R5, R6,
-  `fos:elastica:populate` de la 3.4, ses consumers qui recréent leurs files et leurs échanges et
-  comptent une vue, puis `user`, refusé, repasse par « mot de passe oublié » (le jeton lu en base,
-  le mail reste dans le spool).
 - Pas joués : la montée de Debian, la crontab (et les autres crontabs), `timedatectl`, l'échange
   de vhost de la maintenance, systemd et les scripts de maintenance (seulement `bash -n` ;
-  `systemctl enable php7.3-fpm` de R7, `systemctl restart` et `stop` des étapes 52 et 55), Postfix
-  et le relais (le mail de test de l'étape 46 va dans Mailpit), les durées et les volumes de la
-  prod. L'effet du `consumer_timeout` sur un cron de plus de 30 minutes n'est pas joué dans la
-  répétition : vérifié à part (#312), sur RabbitMQ 3.10 et 4.0 jetables, avec un message pris
-  comme le fait Messenger (`basic.get`), gardé au-delà du délai.
+  `systemctl restart` et `stop` des étapes 52 et 55), Postfix et le relais (le mail de test de
+  l'étape 44 va dans Mailpit), les durées et les volumes de la prod. L'effet du `consumer_timeout`
+  sur un cron de plus de 30 minutes n'est pas joué dans la répétition : vérifié à part (#312), sur
+  RabbitMQ 3.10 et 4.0 jetables, avec un message pris comme le fait Messenger (`basic.get`),
+  gardé au-delà du délai.
 
 ## Prod
 
