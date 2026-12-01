@@ -179,11 +179,10 @@ sudo --user=www-data git show origin/master:composer.lock | grep -iE '"version":
 ```
 
 Vérification : la seconde commande n'affiche rien. Sinon : ne pas livrer. Une version de
-développement (`v8.2.0-BETA2`) n'a pas de suivi de sécurité et peut encore changer : le code livré
-passe d'abord aux versions stables (à la sortie de Symfony 8.2.0 : `minimum-stability` et
-`prefer-stable` retirés de `composer.json`, `composer update` des paquets en bêta, CI et
-répétition), et le hash du code livré change. Répétition : vérifiée autrement (le `composer.lock`
-du code livré, dont elle dit combien de paquets sont encore en version instable).
+développement n'a pas de suivi de sécurité et peut encore changer : le code livré passe d'abord
+aux versions stables (`composer update`, CI et répétition), et le hash du code livré change.
+Répétition : vérifiée autrement (le `composer.lock` du code livré, une version instable fait
+échouer l'étape).
 
 ## Phase 1 : avant la livraison, site ouvert
 
