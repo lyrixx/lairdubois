@@ -1409,9 +1409,10 @@ Symfony ni de PHP : le site par HTTPS, la même suite jusqu'en 8.2.
   profiler, comme le `profiler-pack` de Symfony). Le reste vient des dépendances. Celles qu'elles
   tirent (`cache`, `clock`, `monolog-bridge` depuis monolog-bundle 4, `process`, `property-info`,
   `string`, `twig-bridge`, `type-info`, `var-dumper`, `var-exporter`, `web-link`) sont tenues à la
-  8.2 par le `conflict` de `composer.json` (`<8.2 || >=8.3`), à monter avec les composants : les
-  dépendances qui les tirent acceptent aussi bien la 8.1 que la 8.3. Les contrats sont en
-  3.x, séparés (`service-contracts`…, 3.8 depuis la 8.2). Les autres dépendances acceptent la 8
+  8.2 par le `conflict` de `composer.json` (`<8.2 || >=8.3`), à monter avec les composants :
+  aucune des dépendances qui les tirent ne leur interdit la 8.3, et la plupart acceptent encore la
+  8.1. Les contrats sont en 3.x, séparés (`service-contracts`…, 3.8 depuis la 8.2). Les autres
+  dépendances acceptent la 8
   (#224) : les sauts en 8.1 et en 8.2 n'ont monté que les composants et les contrats ; en 8.1,
   `symfony/polyfill-deepclone` arrive (var-exporter 8.1), `masterminds/html5` et
   `symfony/polyfill-php83` partent.
