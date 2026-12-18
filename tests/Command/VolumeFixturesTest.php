@@ -189,6 +189,21 @@ final class VolumeFixturesTest extends WebTestCase
     }
 
     /**
+     * ladb:generate:contributioncounters counts as the site (#322): it changes no counter of the
+     * set, nor of the fixtures.
+     */
+    public function testTheContributionCountersCommandChangesNothing(): void
+    {
+        static::runCommandLine('ladb:fixtures:volume --count='.self::COUNT);
+        $metas = static::getUserMetas();
+
+        [$exitCode, $output] = static::runCommandLine('ladb:generate:contributioncounters --force');
+
+        self::assertSame(0, $exitCode, $output);
+        self::assertSame($metas, static::getUserMetas());
+    }
+
+    /**
      * Published once and recently: ladb:cron:offers has nothing to do after a load.
      */
     public function testTheOffersAreLeftAloneByTheirCron(): void

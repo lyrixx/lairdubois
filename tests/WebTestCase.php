@@ -162,6 +162,19 @@ abstract class WebTestCase extends BaseWebTestCase
     }
 
     /**
+     * The row of tbl_core_user_meta of each account, all its counters, by username: read in the
+     * database, not in the entity manager.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    protected static function getUserMetas(): array
+    {
+        return static::getEntityManager()->getConnection()->fetchAllAssociativeIndexed(
+            'SELECT u.username, m.* FROM tbl_core_user u JOIN tbl_core_user_meta m ON m.id = u.meta_id ORDER BY u.id'
+        );
+    }
+
+    /**
      * The error messages of a field of a form, shown in its ".form-group" (form_errors of
      * _form-theme.twig.twig).
      *

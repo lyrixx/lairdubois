@@ -13,6 +13,7 @@ use Ladb\CoreBundle\Entity\Core\Join;
 use Ladb\CoreBundle\Entity\Core\Like;
 use Ladb\CoreBundle\Entity\Core\Review;
 use Ladb\CoreBundle\Entity\Core\User;
+use Ladb\CoreBundle\Entity\Core\UserMeta;
 use Ladb\CoreBundle\Entity\Core\Vote;
 use Ladb\CoreBundle\Entity\Core\Watch;
 use Ladb\CoreBundle\Entity\Event\Event;
@@ -93,27 +94,6 @@ final readonly class VolumeInteractions {
 		'testimonial_count' => array( Testimonial::class, 'user_id' ),
 		// The recipient of each thread, which has one message
 		'unread_message_count' => array( MessageMeta::class, 'participant_user_id', 'is_read = 0' ),
-	);
-
-	// The counters whose increment in UserMeta also increments contribution_count. Keep in sync
-	// with the increment*() of UserMeta that call incrementContributionCount().
-	private const CONTRIBUTION_COUNTERS = array(
-		'answer_count',
-		'comment_count',
-		'feedback_count',
-		'proposal_count',
-		'public_creation_count',
-		'public_event_count',
-		'public_find_count',
-		'public_graphic_count',
-		'public_howto_count',
-		'public_offer_count',
-		'public_plan_count',
-		'public_question_count',
-		'public_workflow_count',
-		'public_workshop_count',
-		'review_count',
-		'testimonial_count',
 	);
 
 	public function __construct(
@@ -309,7 +289,7 @@ final readonly class VolumeInteractions {
 			$condition = $definition[2] ?? 'TRUE';
 			$table = $this->table($class);
 			$set = "m.{$counter} = m.{$counter} + t.total";
-			if (in_array($counter, self::CONTRIBUTION_COUNTERS, true)) {
+			if (in_array($counter, UserMeta::CONTRIBUTION_COUNTERS, true)) {
 				$set .= ', m.contribution_count = m.contribution_count + t.total';
 			}
 			$this->connection->executeStatement(
