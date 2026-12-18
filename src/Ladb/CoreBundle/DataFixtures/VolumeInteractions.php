@@ -22,6 +22,8 @@ use Ladb\CoreBundle\Entity\Knowledge\Book;
 use Ladb\CoreBundle\Entity\Knowledge\School;
 use Ladb\CoreBundle\Entity\Knowledge\School\Testimonial;
 use Ladb\CoreBundle\Entity\Knowledge\Software;
+use Ladb\CoreBundle\Entity\Knowledge\Value\BaseValue;
+use Ladb\CoreBundle\Entity\Message\MessageMeta;
 use Ladb\CoreBundle\Entity\Offer\Offer;
 use Ladb\CoreBundle\Entity\Promotion\Graphic;
 use Ladb\CoreBundle\Entity\Qa\Answer;
@@ -64,13 +66,16 @@ final readonly class VolumeInteractions {
 	// From the rows of the contents, 1 to 3 rows for each of them. "e" is the content.
 	private const COPIES = 'JOIN (SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3) AS copies ON copies.n <= 1 + e.id % 3';
 
-	// The public counters of the accounts: table of what they count, and its column for the account
+	// The counters of the accounts: table of what they count, its column for the account and, if
+	// not all, the rows counted. Nothing of the volume fixtures is a draft: all their rows count.
 	private const USER_COUNTERS = array(
 		'answer_count' => array( Answer::class, 'user_id' ),
 		'comment_count' => array( Comment::class, 'user_id' ),
 		'feedback_count' => array( Feedback::class, 'user_id' ),
 		'follower_count' => array( Follower::class, 'following_user_id' ),
 		'following_count' => array( Follower::class, 'user_id' ),
+		'positive_vote_count' => array( Vote::class, 'user_id', 'score > 0' ),
+		'proposal_count' => array( BaseValue::class, 'user_id' ),
 		'public_collection_count' => array( Collection::class, 'user_id' ),
 		'public_creation_count' => array( Creation::class, 'user_id' ),
 		'public_event_count' => array( Event::class, 'user_id' ),
@@ -86,6 +91,29 @@ final readonly class VolumeInteractions {
 		'review_count' => array( Review::class, 'user_id' ),
 		'sent_like_count' => array( Like::class, 'user_id' ),
 		'testimonial_count' => array( Testimonial::class, 'user_id' ),
+		// The recipient of each thread, which has one message
+		'unread_message_count' => array( MessageMeta::class, 'participant_user_id', 'is_read = 0' ),
+	);
+
+	// The counters whose increment in UserMeta also increments contribution_count. Keep in sync
+	// with the increment*() of UserMeta that call incrementContributionCount().
+	private const CONTRIBUTION_COUNTERS = array(
+		'answer_count',
+		'comment_count',
+		'feedback_count',
+		'proposal_count',
+		'public_creation_count',
+		'public_event_count',
+		'public_find_count',
+		'public_graphic_count',
+		'public_howto_count',
+		'public_offer_count',
+		'public_plan_count',
+		'public_question_count',
+		'public_workflow_count',
+		'public_workshop_count',
+		'review_count',
+		'testimonial_count',
 	);
 
 	public function __construct(
@@ -258,14 +286,22 @@ final readonly class VolumeInteractions {
 
 	private function userCounters(int $firstUserId): void {
 		$users = $this->table(User::class);
-		foreach (self::USER_COUNTERS as $counter => [$class, $column]) {
+		foreach (self::USER_COUNTERS as $counter => $definition) {
+			[$class, $column] = $definition;
+			$condition = $definition[2] ?? 'TRUE';
 			$table = $this->table($class);
 			$this->connection->executeStatement(
 				"UPDATE tbl_core_user_meta m JOIN {$users} u ON u.meta_id = m.id ".
-				"JOIN (SELECT {$column} AS user_id, COUNT(*) AS total FROM {$table} GROUP BY {$column}) t ON t.user_id = u.id ".
+				"JOIN (SELECT {$column} AS user_id, COUNT(*) AS total FROM {$table} WHERE {$condition} GROUP BY {$column}) t ON t.user_id = u.id ".
 				"SET m.{$counter} = t.total WHERE u.id >= {$firstUserId}"
 			);
 		}
+
+		$this->connection->executeStatement(
+			"UPDATE tbl_core_user_meta m JOIN {$users} u ON u.meta_id = m.id ".
+			'SET m.contribution_count = '.implode(' + ', array_map(static fn (string $counter): string => 'm.'.$counter, self::CONTRIBUTION_COUNTERS)).' '.
+			"WHERE u.id >= {$firstUserId}"
+		);
 	}
 
 	private function commentBody(): string {

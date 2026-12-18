@@ -642,6 +642,12 @@ MariaDB et Elasticsearch. Avec `-c prod`, dans la stack de prod, chargé par le 
   Leurs activités ne sont pas en attente, et leurs notifications sont écrites là, déjà vues :
   `ladb:cron:notification:populate` lit en mémoire toutes les activités en attente, et rien ne part
   par mail.
+- Compteurs des comptes (#320) : ceux que le site tiendrait (les `increment*()` de `UserMeta`), pas
+  ceux de `ladb:generate:contributioncounters`, qui compte autrement. Rien du jeu n'est en
+  brouillon : chacun compte toutes ses lignes (`USER_COUNTERS`), et `contribution_count` est la
+  somme de ceux qui l'alimentent (`CONTRIBUTION_COUNTERS`). Un compteur laissé à 0 passe sous zéro
+  au premier décrément du site : la dépublication des annonces par `ladb:cron:offers` retire 1 à
+  l'auteur et à chaque commentateur, et la liste des membres répondait 500.
 - Annonces (#286) : `publish_count` à 1, comme après `OfferManager::publish()`, et au plus 28 jours,
   là où les autres contenus s'étalent sur 5 ans : `ladb:cron:offers` n'a rien à faire au premier
   passage, puis dépublie chaque jour un vingt-huitième du jeu, avec un mail chacune.
