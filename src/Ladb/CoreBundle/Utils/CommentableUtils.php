@@ -159,7 +159,7 @@ class CommentableUtils {
 		$om = $this->doctrine->getManager();
 		$commentRepository = $om->getRepository(Comment::CLASS_NAME);
 
-		$comments = $commentRepository->findByEntityTypeAndEntityId($commentable->getType(), $commentable->getId());
+		$comments = $commentRepository->findByEntityTypeAndEntityId($commentable->getType(), $commentable->getId(), false);
 		foreach ($comments as $comment) {
 			$comment->getUser()->getMeta()->incrementCommentCount($by);
 		}

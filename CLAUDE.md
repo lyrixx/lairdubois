@@ -1354,9 +1354,10 @@ Symfony ni de PHP : le site par HTTPS, la même suite jusqu'en 8.2.
   `ContributionCountersTest` le vérifie). Elle compte comme le site : rien de ce qui est sous un
   brouillon, un processus ou une collection privés, ni sous une question en brouillon pour ses
   réponses et leurs commentaires (`CommentableUtils::_isCounted()`), ni ce qui reste d'un contenu
-  supprimé (une ligne compte si son contenu existe). Une réponse à un commentaire d'un contenu
-  dépublié compte encore pour le site, qui ne retire et ne rend que les commentaires de premier
-  niveau (`incrementUsersCommentCount()`), pas pour la commande (`ContributionCountersTest`).
+  supprimé (une ligne compte si son contenu existe). Pour le site, les réponses aux commentaires
+  suivent la dépublication et la publication comme les commentaires
+  (`incrementUsersCommentCount()`, #327) : la commande et lui comptent de même, sans exception
+  (`ContributionCountersTest`).
   Elle comptait les collections, pas les retours d'expérience, et ce qui était sous un brouillon,
   et gardait tous les comptes et leurs contenus dans l'UnitOfWork : sur le jeu de volume
   (10 000 comptes, `--no-debug`, `memory_limit=-1`), 50 s et 3,1 Go au pic avant (70 s et 3,2 Go

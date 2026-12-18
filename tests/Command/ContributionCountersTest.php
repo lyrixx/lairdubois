@@ -3,10 +3,8 @@
 namespace Tests\Command;
 
 use Ladb\CoreBundle\DataFixtures\UserFixtures;
-use Ladb\CoreBundle\Entity\Core\Comment;
 use Ladb\CoreBundle\Entity\Core\UserMeta;
 use Ladb\CoreBundle\Entity\Qa\Answer;
-use Ladb\CoreBundle\Entity\Wonder\Creation;
 use Tests\WebTestCase;
 use Tests\XhrTrait;
 
@@ -36,8 +34,8 @@ final class ContributionCountersTest extends WebTestCase
 
     /**
      * What is under an unpublished content stops counting, for the site and for the command: the
-     * comments, feedback, answer and votes of a creation, a question (and the comment of one of
-     * its answers), a workflow, a collection and a post.
+     * comments (and the reply of "user" to one of them), feedback, answer and votes of a creation,
+     * a question (and the comment of one of its answers), a workflow, a collection and a post.
      */
     public function testChangesNothingOnTheDrafts(): void
     {
@@ -64,16 +62,8 @@ final class ContributionCountersTest extends WebTestCase
         [$exitCode, $output] = static::runCommandLine('ladb:generate:contributioncounters --force');
 
         self::assertSame(0, $exitCode, $output);
-        // The site takes back only the top-level comments of an unpublished content
-        // (CommentableUtils::incrementUsersCommentCount()): the reply of "user" on the creation
-        // still counts for it. Not for the command: a reply posted on a draft does not count
-        // (CommentableUtils::_isCounted()), and the site gives back only the top-level comments
-        // at the publication
-        self::assertNotNull(static::getEntityManager()->getRepository(Comment::class)->findOneBy(['entityType' => Creation::TYPE, 'entityId' => 1, 'user' => static::findUser(UserFixtures::USER)])->getParent());
-        $expected = $metas;
-        --$expected[UserFixtures::USER]['comment_count'];
-        --$expected[UserFixtures::USER]['contribution_count'];
-        self::assertSame($expected, static::getUserMetas(), 'The site takes back the replies of an unpublished content now: remove this difference.');
+        self::assertStringContainsString('0 counters updated.', $output);
+        self::assertSame($metas, static::getUserMetas());
     }
 
     /**

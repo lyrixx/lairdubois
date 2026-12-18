@@ -23,6 +23,15 @@ final class CommentTest extends InteractionTestCase
 
     private const ANSWER = 'Une huile dure, deux couches.';
 
+    /**
+     * What the published creation counts for the accounts, in the counters of getCounters(): the
+     * creation and the answer of "user", the two comments and the feedback of "user2".
+     */
+    private const CREATION_COUNTERS = [
+        UserFixtures::USER => ['comment' => 1, 'contribution' => 2],
+        UserFixtures::USER2 => ['comment' => 2, 'contribution' => 3],
+    ];
+
     public function testShowRedirectsToTheComment(): void
     {
         $client = static::createClient();
@@ -231,6 +240,54 @@ final class CommentTest extends InteractionTestCase
     }
 
     /**
+     * Unpublishing the creation takes back from the accounts its comments, the answer of "user"
+     * as the comments of "user2", and publishing it again gives them back (#327).
+     */
+    public function testUnpublishAndPublishTakeBackTheAnswers(): void
+    {
+        $counters = $this->getCounters();
+
+        static::unpublishCreation();
+
+        self::assertSame(self::takeBack($counters), $this->getCounters());
+
+        $client = static::createClientAs(UserFixtures::USER);
+        $client->request('GET', static::generatePath('core_creation_publish', ['id' => self::CREATION_ID]));
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+
+        self::assertSame($counters, $this->getCounters());
+    }
+
+    /**
+     * The deletion of the creation takes back its comments and their answers from the accounts,
+     * once: an unpublished creation already took them back (#327).
+     *
+     * @dataProvider provideCreationStates
+     */
+    public function testDeleteCreationTakesBackTheAnswers(bool $unpublished): void
+    {
+        $counters = $this->getCounters();
+        if ($unpublished) {
+            static::unpublishCreation();
+        }
+
+        $client = static::createClientAs($unpublished ? UserFixtures::USER : UserFixtures::ADMIN);
+        $client->request('GET', static::generatePath('core_creation_delete', ['id' => self::CREATION_ID]));
+
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+        self::assertSame(self::takeBack($counters), $this->getCounters());
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideCreationStates(): iterable
+    {
+        yield 'published' => [false];
+        yield 'unpublished' => [true];
+    }
+
+    /**
      * An admin moves an answer up to the first level.
      *
      * @dataProvider provideMovers
@@ -340,5 +397,41 @@ final class CommentTest extends InteractionTestCase
     private function findLastComment(): Comment
     {
         return static::getEntityManager()->getRepository(Comment::class)->findOneBy([], ['id' => 'DESC']);
+    }
+
+    /**
+     * The counters of the accounts that the comments of the creation change.
+     *
+     * @return array<string, array<string, int>>
+     */
+    private function getCounters(): array
+    {
+        static::getEntityManager()->clear();
+        $counters = [];
+        foreach ([UserFixtures::USER, UserFixtures::USER2] as $username) {
+            $meta = static::findUser($username)->getMeta();
+            $counters[$username] = [
+                'comment' => $meta->getCommentCount(),
+                'contribution' => $meta->getContributionCount(),
+            ];
+        }
+
+        return $counters;
+    }
+
+    /**
+     * @param array<string, array<string, int>> $counters
+     *
+     * @return array<string, array<string, int>> The counters, without what the creation counts
+     */
+    private static function takeBack(array $counters): array
+    {
+        foreach (self::CREATION_COUNTERS as $username => $userCounts) {
+            foreach ($userCounts as $counter => $count) {
+                $counters[$username][$counter] -= $count;
+            }
+        }
+
+        return $counters;
     }
 }

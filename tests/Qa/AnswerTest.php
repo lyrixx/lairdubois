@@ -266,6 +266,28 @@ final class AnswerTest extends WebTestCase
     }
 
     /**
+     * The same with a reply of "user" to the comment of the answer: it follows the question as
+     * the comment does (#327).
+     */
+    public function testUnpublishAndPublishQuestionWithReply(): void
+    {
+        $this->voteDownWithReason();
+        $this->replyToReason();
+        $counters = $this->getCounters();
+
+        $this->unpublishQuestion();
+
+        $expected = self::takeBack($counters, self::QUESTION_COUNTERS);
+        $expected = self::takeBack($expected, [UserFixtures::USER => ['comment' => 1, 'contribution' => 1]]);
+        ++$expected[UserFixtures::USER]['privateQuestion'];
+        self::assertSame($expected, $this->getCounters());
+
+        $this->publishQuestion();
+
+        self::assertSame($counters, $this->getCounters());
+    }
+
+    /**
      * The deletion of the answer takes back what it counts for the accounts, once: on a draft
      * question, its unpublication already did, and its publication gives back only what remains.
      *
@@ -355,6 +377,32 @@ final class AnswerTest extends WebTestCase
         ++$expected[UserFixtures::ADMIN]['comment'];
         ++$expected[UserFixtures::ADMIN]['contribution'];
         ++$expected[UserFixtures::ADMIN]['negativeVote'];
+        self::assertSame($expected, $this->getCounters());
+    }
+
+    /**
+     * The same for a reply of "user" to the comment of the answer, posted on its draft question
+     * (#327).
+     */
+    public function testReplyOnDraftQuestionCountsOncePublished(): void
+    {
+        $counters = $this->getCounters();
+        $this->unpublishQuestion();
+        $draftCounters = $this->getCounters();
+
+        $this->voteDownWithReason();
+        $this->replyToReason();
+
+        self::assertSame($draftCounters, $this->getCounters());
+
+        $this->publishQuestion();
+
+        $expected = $counters;
+        ++$expected[UserFixtures::ADMIN]['comment'];
+        ++$expected[UserFixtures::ADMIN]['contribution'];
+        ++$expected[UserFixtures::ADMIN]['negativeVote'];
+        ++$expected[UserFixtures::USER]['comment'];
+        ++$expected[UserFixtures::USER]['contribution'];
         self::assertSame($expected, $this->getCounters());
     }
 
@@ -676,6 +724,24 @@ final class AnswerTest extends WebTestCase
         self::assertSame(200, $client->getResponse()->getStatusCode());
 
         return $this->getCounters();
+    }
+
+    /**
+     * "user" replies to the reason of the down vote of "admin" (voteDownWithReason()).
+     */
+    private function replyToReason(): void
+    {
+        $answerId = $this->findAnswer(UserFixtures::USER2)->getId();
+        $parentId = $this->findVote(UserFixtures::ADMIN, $answerId)->getComment()->getId();
+        $parameters = ['entityType' => Answer::TYPE, 'entityId' => $answerId, 'parentId' => $parentId];
+        $client = static::createClientAs(UserFixtures::USER);
+        $crawler = static::xhr($client, 'GET', static::generatePath('core_comment_new', $parameters));
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        $form = $crawler->filter(\sprintf('form[action="%s"]', static::generatePath('core_comment_create', $parameters)))->form();
+        $form[\sprintf('ladb_comment_%d_%d_%d[body]', Answer::TYPE, $answerId, $parentId)] = 'Un hêtre étuvé bouge moins.';
+
+        static::xhr($client, 'POST', $form->getUri(), $form->getPhpValues());
+        self::assertSame(200, $client->getResponse()->getStatusCode());
     }
 
     private function unpublishQuestion(): void
