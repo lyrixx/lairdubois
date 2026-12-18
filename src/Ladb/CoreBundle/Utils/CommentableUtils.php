@@ -7,6 +7,7 @@ use Ladb\CoreBundle\Entity\AbstractPublication;
 use Ladb\CoreBundle\Entity\Core\Activity\AbstractActivity;
 use Ladb\CoreBundle\Entity\Core\Comment;
 use Ladb\CoreBundle\Entity\Core\User;
+use Ladb\CoreBundle\Entity\Qa\Answer;
 use Ladb\CoreBundle\Model\CommentableInterface;
 use Ladb\CoreBundle\Model\HiddableInterface;
 use Ladb\CoreBundle\Model\AuthoredInterface;
@@ -50,7 +51,9 @@ class CommentableUtils {
 		// Counters
 
 		$commentable->incrementCommentCount();
-		$comment->getUser()->getMeta()->incrementCommentCount();
+		if ($this->_isCounted($commentable)) {
+			$comment->getUser()->getMeta()->incrementCommentCount();
+		}
 
 		$om->persist($comment);
 
@@ -119,7 +122,7 @@ class CommentableUtils {
 		}
 
 		// Update user comment count
-		if (!($commentable instanceof DraftableInterface) || ($commentable instanceof DraftableInterface && !$commentable->getIsDraft())) {
+		if ($this->_isCounted($commentable)) {
 			$comment->getUser()->getMeta()->incrementCommentCount(-1);
 		}
 
@@ -278,6 +281,16 @@ class CommentableUtils {
 		if ($flush) {
 			$om->flush();
 		}
+	}
+
+	/**
+	 * Whether the comments count for their authors: not the ones of a draft, of a private
+	 * publication without draft (workflow, collection) or of the answers of a draft question, that
+	 * its publication counts and its unpublication takes back.
+	 */
+	private function _isCounted(CommentableInterface $commentable) {
+		$publication = $commentable instanceof Answer ? $commentable->getQuestion() : $commentable;
+		return $publication instanceof DraftableInterface ? !$publication->getIsDraft() : (!($publication instanceof HiddableInterface) || $publication->getIsPublic());
 	}
 
 }

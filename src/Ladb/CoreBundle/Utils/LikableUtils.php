@@ -33,7 +33,8 @@ class LikableUtils {
 
 		$likes = $likeRepository->findByEntityTypeAndEntityId($likable->getType(), $likable->getId());
 		foreach ($likes as $like) {
-			if ((!$likable instanceof DraftableInterface) || ($likable instanceof DraftableInterface && !$likable->getIsDraft())) {
+			// Update users like counts
+			if ($this->_isCounted($likable)) {
 				$like->getUser()->getMeta()->incrementSentLikeCount(-1);
 				if ($likable instanceof AuthoredInterface) {
 					$likable->getUser()->getMeta()->incrementRecievedLikeCount(-1);
@@ -53,10 +54,13 @@ class LikableUtils {
 
 		$likes = $likeRepository->findByUser($user);
 		foreach ($likes as $like) {
-			$like->getUser()->getMeta()->incrementSentLikeCount(-1);
 			$likable = $this->typableUtils->findTypable($like->getEntityType(), $like->getEntityId());
-			if (!is_null($likable) && $likable instanceof AuthoredInterface) {
-				$likable->getUser()->getMeta()->incrementRecievedLikeCount(-1);
+			// Update users like counts
+			if ($this->_isCounted($likable)) {
+				$like->getUser()->getMeta()->incrementSentLikeCount(-1);
+				if ($likable instanceof AuthoredInterface) {
+					$likable->getUser()->getMeta()->incrementRecievedLikeCount(-1);
+				}
 			}
 			$this->activityUtils->deleteActivitiesByLike($like);
 			$om->remove($like);
@@ -122,6 +126,15 @@ class LikableUtils {
 		if ($flush) {
 			$om->flush();
 		}
+	}
+
+	/**
+	 * Whether the likes count for their users and for the author of the likable: not the ones of a
+	 * draft or of a private publication without draft (workflow, collection), that its publication
+	 * counts and its unpublication takes back.
+	 */
+	private function _isCounted(LikableInterface $likable) {
+		return $likable instanceof DraftableInterface ? !$likable->getIsDraft() : (!($likable instanceof HiddableInterface) || $likable->getIsPublic());
 	}
 
 }

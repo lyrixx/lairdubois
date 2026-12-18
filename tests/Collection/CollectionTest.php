@@ -327,6 +327,7 @@ final class CollectionTest extends WebTestCase
      */
     public function testDelete(string $username, bool $private, int $status): void
     {
+        $interactionCounts = $this->getInteractionCounts();
         if ($private) {
             $this->unpublish();
         }
@@ -342,6 +343,7 @@ final class CollectionTest extends WebTestCase
             self::assertNull($this->find());
             self::assertCount(0, static::getEntityManager()->getRepository(Entry::class)->findBy(['collection' => self::ID]));
             self::assertSame($creationCount - 1, $this->countCollectionsOfCreation());
+            self::assertSame(array_map(fn (int $count) => $count - 1, $interactionCounts), $this->getInteractionCounts());
         } else {
             self::assertNotNull($this->find());
         }
@@ -484,6 +486,21 @@ final class CollectionTest extends WebTestCase
         $meta = static::findUser($username)->getMeta();
 
         return [$meta->getPrivateCollectionCount(), $meta->getPublicCollectionCount()];
+    }
+
+    /**
+     * The comment and the like of "user2" on the collection of the fixtures: taken back once, by its
+     * unpublication or by its deletion (#321).
+     *
+     * @return array{int, int, int, int} The comment, contribution and sent like counts of "user2",
+     *                                   and the received like count of "user"
+     */
+    private function getInteractionCounts(): array
+    {
+        static::getEntityManager()->clear();
+        $meta = static::findUser(UserFixtures::USER2)->getMeta();
+
+        return [$meta->getCommentCount(), $meta->getContributionCount(), $meta->getSentLikeCount(), static::findUser(UserFixtures::USER)->getMeta()->getRecievedLikeCount()];
     }
 
     private function unpublish(): void
