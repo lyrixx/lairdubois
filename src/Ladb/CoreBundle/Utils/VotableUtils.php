@@ -5,6 +5,7 @@ namespace Ladb\CoreBundle\Utils;
 use Doctrine\Persistence\ObjectManager;
 use Doctrine\Persistence\ManagerRegistry;
 use Ladb\CoreBundle\Model\AuthoredInterface;
+use Ladb\CoreBundle\Model\DraftableInterface;
 use Ladb\CoreBundle\Model\VotableParentInterface;
 use Ladb\CoreBundle\Model\VotableInterface;
 use Ladb\CoreBundle\Entity\Core\Vote;
@@ -31,14 +32,21 @@ class VotableUtils {
 		$om = $this->doctrine->getManager();
 		$voteRepository = $om->getRepository(Vote::CLASS_NAME);
 
+		// The unpublication of a draft question already took back the votes of its answers from their voters
+		$isCounted = $this->isCounted($votableParent);
+
 		$votes = $voteRepository->findByEntityTypeAndEntityId($votable->getType(), $votable->getId());
 		foreach ($votes as $vote) {
 			if ($vote->getScore() > 0) {
 				$votableParent->incrementPositiveVoteCount(-1);
-				$vote->getUser()->getMeta()->incrementPositiveVoteCount(-1);
+				if ($isCounted) {
+					$vote->getUser()->getMeta()->incrementPositiveVoteCount(-1);
+				}
 			} else {
 				$votableParent->incrementNegativeVoteCount(-1);
-				$vote->getUser()->getMeta()->incrementNegativeVoteCount(-1);
+				if ($isCounted) {
+					$vote->getUser()->getMeta()->incrementNegativeVoteCount(-1);
+				}
 			}
 			$votableParent->incrementVoteCount(-1);
 			$this->activityUtils->deleteActivitiesByVote($vote);
@@ -48,6 +56,14 @@ class VotableUtils {
 		if ($flush) {
 			$om->flush();
 		}
+	}
+
+	/**
+	 * Whether the votes count for their voters: not the ones on the answers of a draft question,
+	 * that its publication counts and its unpublication takes back.
+	 */
+	public function isCounted(VotableParentInterface $votableParent) {
+		return !($votableParent instanceof DraftableInterface) || !$votableParent->getIsDraft();
 	}
 
 	public function incrementUsersVoteCount(VotableInterface $votable, $by = 1, $flush = true) {

@@ -4,6 +4,7 @@ namespace Tests\Workflow;
 
 use Ladb\CoreBundle\DataFixtures\UserFixtures;
 use Ladb\CoreBundle\Entity\Core\Activity\Publish;
+use Ladb\CoreBundle\Entity\Core\Comment;
 use Ladb\CoreBundle\Entity\Wonder\Creation;
 use Ladb\CoreBundle\Entity\Workflow\Task;
 use Ladb\CoreBundle\Entity\Workflow\Workflow;
@@ -522,6 +523,7 @@ final class WorkflowTest extends WebTestCase
      */
     public function testDelete(string $username, bool $private, int $status): void
     {
+        $interactionCounts = $this->getInteractionCounts();
         if ($private) {
             $this->unpublish();
         }
@@ -538,6 +540,7 @@ final class WorkflowTest extends WebTestCase
             self::assertNull($this->find());
             self::assertCount(0, static::getEntityManager()->getRepository(Task::class)->findBy(['workflow' => self::ID]));
             self::assertSame($private ? [$privateCount - 1, $publicCount] : [$privateCount, $publicCount - 1], $this->getCounts(UserFixtures::USER));
+            self::assertSame(array_map(fn (int $count) => $count - 1, $interactionCounts), $this->getInteractionCounts());
             self::assertFalse($this->isListed($showPath));
         } else {
             self::assertNotNull($this->find());
@@ -553,6 +556,26 @@ final class WorkflowTest extends WebTestCase
         yield 'author, private' => [UserFixtures::USER, true, 302];
         yield 'other user, private' => [UserFixtures::USER2, true, 404];
         yield 'admin, public' => [UserFixtures::ADMIN, false, 302];
+    }
+
+    /**
+     * A comment deleted while the workflow is private: its unpublication already took it back from
+     * its author, and its publication does not count it again (#321).
+     */
+    public function testDeleteCommentWhenPrivate(): void
+    {
+        [$commentCount, $contributionCount, $sentLikeCount, $recievedLikeCount] = $this->getInteractionCounts();
+        $this->unpublish();
+        $comment = static::getEntityManager()->getRepository(Comment::class)->findOneBy(['entityType' => Workflow::TYPE, 'entityId' => self::ID, 'user' => static::findUser(UserFixtures::USER2)]);
+
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        static::xhr($client, 'GET', static::generatePath('core_comment_delete', ['id' => $comment->getId()]));
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        $client = static::createClientAs(UserFixtures::USER);
+        $client->request('GET', $this->path('publish', ['id' => self::ID]));
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+
+        self::assertSame([$commentCount - 1, $contributionCount - 1, $sentLikeCount, $recievedLikeCount], $this->getInteractionCounts());
     }
 
     public function testShowDeleted(): void
@@ -810,6 +833,21 @@ final class WorkflowTest extends WebTestCase
         $meta = static::findUser($username)->getMeta();
 
         return [$meta->getPrivateWorkflowCount(), $meta->getPublicWorkflowCount()];
+    }
+
+    /**
+     * The comment and the like of "user2" on the workflow of the fixtures: taken back once, by its
+     * unpublication or by its deletion (#321).
+     *
+     * @return array{int, int, int, int} The comment, contribution and sent like counts of "user2",
+     *                                   and the received like count of "user"
+     */
+    private function getInteractionCounts(): array
+    {
+        static::getEntityManager()->clear();
+        $meta = static::findUser(UserFixtures::USER2)->getMeta();
+
+        return [$meta->getCommentCount(), $meta->getContributionCount(), $meta->getSentLikeCount(), static::findUser(UserFixtures::USER)->getMeta()->getRecievedLikeCount()];
     }
 
     private function countPublishActivities(): int

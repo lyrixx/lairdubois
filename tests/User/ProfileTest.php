@@ -3,6 +3,7 @@
 namespace Tests\User;
 
 use Ladb\CoreBundle\DataFixtures\UserFixtures;
+use Ladb\CoreBundle\Entity\Core\Like;
 use Ladb\CoreBundle\Entity\Core\Member;
 use Ladb\CoreBundle\Entity\Core\Picture;
 use Ladb\CoreBundle\Entity\Core\Registration;
@@ -154,6 +155,26 @@ final class ProfileTest extends WebTestCase
         self::assertSame(0, $user2->getMeta()->getFollowingCount());
         self::assertSame(0, $user2->getMeta()->getSentLikeCount());
         self::assertSame(0, static::findUser(UserFixtures::USER)->getMeta()->getFollowerCount());
+    }
+
+    /**
+     * The like of "user2" on a draft (here creation 1 of "user", unpublished): its unpublication
+     * already took it back from both counters (#321).
+     */
+    public function testEmptyWithLikeOnDraft(): void
+    {
+        $likeCount = \count(static::getEntityManager()->getRepository(Like::class)->findBy(['user' => static::findUser(UserFixtures::USER2), 'entityUser' => static::findUser(UserFixtures::USER)]));
+        $recievedLikeCount = static::findUser(UserFixtures::USER)->getMeta()->getRecievedLikeCount();
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        $client->request('GET', '/creations/1/unpublish?rtu=/');
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        $client->request('GET', '/@user2/admin/empty');
+
+        self::assertSame('/@user2/admin', $client->getResponse()->headers->get('Location'));
+        self::assertSame(0, static::findUser(UserFixtures::USER2)->getMeta()->getSentLikeCount());
+        self::assertSame($recievedLikeCount - $likeCount, static::findUser(UserFixtures::USER)->getMeta()->getRecievedLikeCount());
     }
 
     public function testConvertToTeam(): void

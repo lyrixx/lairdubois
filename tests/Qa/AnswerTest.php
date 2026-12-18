@@ -23,6 +23,26 @@ final class AnswerTest extends WebTestCase
 
     private const QUESTION_ID = 1;
 
+    /**
+     * What the answer counts for the accounts, once "admin" voted it down with a reason (a
+     * comment): see voteDownWithReason().
+     */
+    private const ANSWER_COUNTERS = [
+        UserFixtures::ADMIN => ['comment' => 1, 'contribution' => 1, 'negativeVote' => 1],
+        UserFixtures::USER => ['positiveVote' => 1],
+        UserFixtures::USER2 => ['answer' => 1, 'contribution' => 1],
+    ];
+
+    /**
+     * What the published question counts for the accounts: its answer, and the comment and the
+     * like of "user2" on the question.
+     */
+    private const QUESTION_COUNTERS = [
+        UserFixtures::ADMIN => ['comment' => 1, 'contribution' => 1, 'negativeVote' => 1],
+        UserFixtures::USER => ['contribution' => 1, 'positiveVote' => 1, 'publicQuestion' => 1, 'recievedLike' => 1],
+        UserFixtures::USER2 => ['answer' => 1, 'comment' => 1, 'contribution' => 2, 'sentLike' => 1],
+    ];
+
     public function testCreate(): void
     {
         $question = $this->findQuestion();
@@ -195,6 +215,187 @@ final class AnswerTest extends WebTestCase
         yield 'author' => [UserFixtures::USER2, 302];
         yield 'author of the question' => [UserFixtures::USER, 404];
         yield 'admin' => [UserFixtures::ADMIN, 302];
+    }
+
+    /**
+     * The deletion of the question takes back from the accounts what it and its answer count for
+     * them, once: an unpublished question already took it back (#321).
+     *
+     * @dataProvider provideQuestionStates
+     */
+    public function testDeleteQuestionTakesBackTheCounters(bool $unpublished): void
+    {
+        $counters = $this->voteDownWithReason();
+        if ($unpublished) {
+            $this->unpublishQuestion();
+        }
+
+        $client = static::createClientAs($unpublished ? UserFixtures::USER : UserFixtures::ADMIN);
+        $client->request('GET', static::generatePath('core_qa_question_delete', ['id' => self::QUESTION_ID]));
+
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+        self::assertSame(self::takeBack($counters, self::QUESTION_COUNTERS), $this->getCounters());
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideQuestionStates(): iterable
+    {
+        yield 'published' => [false];
+        yield 'unpublished' => [true];
+    }
+
+    /**
+     * Unpublishing the question takes back what its deletion would, the question moves to the
+     * private ones of its author; publishing it again gives everything back.
+     */
+    public function testUnpublishAndPublishQuestion(): void
+    {
+        $counters = $this->voteDownWithReason();
+
+        $this->unpublishQuestion();
+
+        $expected = self::takeBack($counters, self::QUESTION_COUNTERS);
+        ++$expected[UserFixtures::USER]['privateQuestion'];
+        self::assertSame($expected, $this->getCounters());
+
+        $this->publishQuestion();
+
+        self::assertSame($counters, $this->getCounters());
+    }
+
+    /**
+     * The deletion of the answer takes back what it counts for the accounts, once: on a draft
+     * question, its unpublication already did, and its publication gives back only what remains.
+     *
+     * @dataProvider provideQuestionStates
+     */
+    public function testDeleteAnswerTakesBackTheCounters(bool $unpublished): void
+    {
+        $counters = $this->voteDownWithReason();
+        if ($unpublished) {
+            $this->unpublishQuestion();
+        }
+
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        $client->request('GET', static::generatePath('core_qa_answer_delete', ['id' => $this->findAnswer(UserFixtures::USER2)->getId()]));
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+
+        if ($unpublished) {
+            $this->publishQuestion();
+        }
+        self::assertSame(self::takeBack($counters, self::ANSWER_COUNTERS), $this->getCounters());
+    }
+
+    /**
+     * The same for a comment of the answer, deleted by its author.
+     *
+     * @dataProvider provideQuestionStates
+     */
+    public function testDeleteCommentOfAnswerTakesBackTheCounters(bool $unpublished): void
+    {
+        $counters = $this->voteDownWithReason();
+        if ($unpublished) {
+            $this->unpublishQuestion();
+        }
+
+        $comment = $this->findVote(UserFixtures::ADMIN, $this->findAnswer(UserFixtures::USER2)->getId())->getComment();
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        static::xhr($client, 'GET', static::generatePath('core_comment_delete', ['id' => $comment->getId()]));
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+
+        if ($unpublished) {
+            $this->publishQuestion();
+        }
+        self::assertSame(self::takeBack($counters, [UserFixtures::ADMIN => ['comment' => 1, 'contribution' => 1]]), $this->getCounters());
+    }
+
+    /**
+     * The same for a vote on the answer, deleted by its voter (here the author of the question,
+     * who still sees its draft).
+     *
+     * @dataProvider provideQuestionStates
+     */
+    public function testDeleteVoteOfAnswerTakesBackTheCounters(bool $unpublished): void
+    {
+        $counters = $this->voteDownWithReason();
+        if ($unpublished) {
+            $this->unpublishQuestion();
+        }
+
+        $vote = $this->findVote(UserFixtures::USER, $this->findAnswer(UserFixtures::USER2)->getId());
+        $client = static::createClientAs(UserFixtures::USER);
+        static::xhr($client, 'GET', static::generatePath('core_vote_delete', ['id' => $vote->getId()]));
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+
+        if ($unpublished) {
+            $this->publishQuestion();
+        }
+        self::assertSame(self::takeBack($counters, [UserFixtures::USER => ['positiveVote' => 1]]), $this->getCounters());
+    }
+
+    /**
+     * A comment and a vote on the answer of a draft question (its author and the admins see it)
+     * count once the question is published, as the ones before its unpublication.
+     */
+    public function testVoteOnDraftQuestionCountsOncePublished(): void
+    {
+        $counters = $this->getCounters();
+        $this->unpublishQuestion();
+        $draftCounters = $this->getCounters();
+
+        $this->voteDownWithReason();
+
+        self::assertSame($draftCounters, $this->getCounters());
+
+        $this->publishQuestion();
+
+        $expected = $counters;
+        ++$expected[UserFixtures::ADMIN]['comment'];
+        ++$expected[UserFixtures::ADMIN]['contribution'];
+        ++$expected[UserFixtures::ADMIN]['negativeVote'];
+        self::assertSame($expected, $this->getCounters());
+    }
+
+    /**
+     * Deleted before the publication of the question, they never counted.
+     */
+    public function testDeleteVoteOnDraftQuestion(): void
+    {
+        $this->unpublishQuestion();
+        $counters = $this->getCounters();
+        $this->voteDownWithReason();
+        $vote = $this->findVote(UserFixtures::ADMIN, $this->findAnswer(UserFixtures::USER2)->getId());
+        [$voteId, $commentId] = [$vote->getId(), $vote->getComment()->getId()];
+
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        static::xhr($client, 'GET', static::generatePath('core_comment_delete', ['id' => $commentId]));
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        static::xhr($client, 'GET', static::generatePath('core_vote_delete', ['id' => $voteId]));
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+
+        self::assertSame($counters, $this->getCounters());
+    }
+
+    /**
+     * Turned into an offer, a draft question loses its answer: what the answer counted, its
+     * unpublication already took back.
+     */
+    public function testConvertDraftQuestionToOfferKeepsTheCounters(): void
+    {
+        $this->voteDownWithReason();
+        $this->unpublishQuestion();
+        $counters = $this->getCounters();
+
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        $client->request('GET', static::generatePath('core_qa_question_admin_converttooffer', ['id' => self::QUESTION_ID]));
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+
+        $expected = $counters;
+        --$expected[UserFixtures::USER]['privateQuestion'];
+        self::assertSame($expected, $this->getCounters());
     }
 
     /**
@@ -463,6 +664,77 @@ final class AnswerTest extends WebTestCase
         static::xhr($client, 'POST', $form->getUri(), $form->getPhpValues());
     }
 
+    /**
+     * "admin" votes the answer down, with a reason: a comment on the answer.
+     *
+     * @return array<string, array<string, int>> The counters of the accounts, then
+     */
+    private function voteDownWithReason(): array
+    {
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        $this->vote($client, $this->findAnswer(UserFixtures::USER2)->getId(), 'down', 'Le hêtre bouge beaucoup avec l\'humidité.');
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+
+        return $this->getCounters();
+    }
+
+    private function unpublishQuestion(): void
+    {
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        $client->request('GET', static::generatePath('core_qa_question_unpublish', ['id' => self::QUESTION_ID, 'rtu' => '/']));
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+    }
+
+    private function publishQuestion(): void
+    {
+        $client = static::createClientAs(UserFixtures::USER);
+        $client->request('GET', static::generatePath('core_qa_question_publish', ['id' => self::QUESTION_ID]));
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+    }
+
+    /**
+     * The counters of the accounts that the question, its answer and their interactions change.
+     *
+     * @return array<string, array<string, int>>
+     */
+    private function getCounters(): array
+    {
+        static::getEntityManager()->clear();
+        $counters = [];
+        foreach ([UserFixtures::ADMIN, UserFixtures::USER, UserFixtures::USER2] as $username) {
+            $meta = static::findUser($username)->getMeta();
+            $counters[$username] = [
+                'answer' => $meta->getAnswerCount(),
+                'comment' => $meta->getCommentCount(),
+                'contribution' => $meta->getContributionCount(),
+                'negativeVote' => $meta->getNegativeVoteCount(),
+                'positiveVote' => $meta->getPositiveVoteCount(),
+                'privateQuestion' => $meta->getPrivateQuestionCount(),
+                'publicQuestion' => $meta->getPublicQuestionCount(),
+                'recievedLike' => $meta->getRecievedLikeCount(),
+                'sentLike' => $meta->getSentLikeCount(),
+            ];
+        }
+
+        return $counters;
+    }
+
+    /**
+     * @param array<string, array<string, int>> $counters
+     * @param array<string, array<string, int>> $counts   What to take back, by account and counter
+     *
+     * @return array<string, array<string, int>>
+     */
+    private static function takeBack(array $counters, array $counts): array
+    {
+        foreach ($counts as $username => $userCounts) {
+            foreach ($userCounts as $counter => $count) {
+                $counters[$username][$counter] -= $count;
+            }
+        }
+
+        return $counters;
+    }
 
     private function findQuestion(): Question
     {
