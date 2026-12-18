@@ -2,6 +2,7 @@
 
 namespace Tests\Command;
 
+use Ladb\CoreBundle\DataFixtures\UserFixtures;
 use Ladb\CoreBundle\Entity\Blog\Post;
 use Ladb\CoreBundle\Entity\Collection\Collection;
 use Ladb\CoreBundle\Entity\Core\Comment;
@@ -136,6 +137,8 @@ final class VolumeFixturesTest extends WebTestCase
     /**
      * The counters of the accounts are those the site keeps (the increment*() of UserMeta, by its
      * controllers and managers), counted from the tables: what is under a draft does not count.
+     * Those of the accounts of the set, and of the admin, who receives the likes of the posts and
+     * FAQ questions of the set.
      */
     public function testTheCountersOfTheAccountsAreThoseOfTheSite(): void
     {
@@ -143,10 +146,12 @@ final class VolumeFixturesTest extends WebTestCase
 
         $om = static::getEntityManager();
         $om->clear();
-        $users = $om->createQuery('SELECT u FROM '.User::class." u WHERE u.username LIKE 'membre%'")->getResult();
+        $users = $om->createQuery('SELECT u FROM '.User::class." u WHERE u.username LIKE 'membre%' OR u.username = :admin")
+            ->setParameter('admin', UserFixtures::ADMIN)
+            ->getResult();
         $unreadMessageCounts = $om->getRepository(Thread::class)->countUnreadMessageByUsers($users);
         $typableUtils = static::getContainer()->get(TypableUtils::NAME);
-        $typableOf = static fn (Comment|Feedback|Review|Vote $row): object => $typableUtils->findTypable($row->getEntityType(), $row->getEntityId());
+        $typableOf = static fn (Comment|Feedback|Like|Review|Vote $row): object => $typableUtils->findTypable($row->getEntityType(), $row->getEntityId());
 
         $expected = [];
         $actual = [];
@@ -168,6 +173,7 @@ final class VolumeFixturesTest extends WebTestCase
             }
             $counters['contributionCount'] = array_sum($counters);
 
+            $counters['recievedLikeCount'] = self::countPublished($om->getRepository(Like::class)->findBy(['entityUser' => $user]), $typableOf);
             $counters['positiveVoteCount'] = self::countPublished(array_filter($votes, static fn (Vote $vote): bool => $vote->getScore() > 0), $typableOf);
             $counters['negativeVoteCount'] = self::countPublished(array_filter($votes, static fn (Vote $vote): bool => $vote->getScore() < 0), $typableOf);
             $counters['unreadMessageCount'] = $unreadMessageCounts[$user->getId()] ?? 0;

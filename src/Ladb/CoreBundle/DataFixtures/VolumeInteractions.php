@@ -123,9 +123,20 @@ final readonly class VolumeInteractions {
 	}
 
 	/**
-	 * @param array<class-string, int> $firstIds the id of the first content of each class
+	 * Before the load: the id of the first row of the volume fixtures in the table of each
+	 * counter of USER_COUNTERS.
+	 *
+	 * @return array<string, int> by counter
 	 */
-	public function create(array $firstIds, int $firstUserId, int $userCount): void {
+	public function firstCountedIds(): array {
+		return array_map(fn (array $definition): int => $this->nextId($definition[0]), self::USER_COUNTERS);
+	}
+
+	/**
+	 * @param array<class-string, int> $firstIds the id of the first content of each class
+	 * @param array<string, int> $firstCountedIds what firstCountedIds() gave before the load
+	 */
+	public function create(array $firstIds, int $firstUserId, int $userCount, array $firstCountedIds): void {
 		// Another account for each copy of a content: the like of an account is unique
 		$actor = sprintf('%d + (e.id * 31 + copies.n) %% %d', $firstUserId, $userCount);
 
@@ -174,7 +185,7 @@ final readonly class VolumeInteractions {
 		$this->notifications($firstActivityId);
 
 		$this->others($firstIds, $firstUserId, $userCount);
-		$this->userCounters($firstUserId);
+		$this->userCounters($firstCountedIds);
 	}
 
 	private function publishActivities(string $table, int $type, int $firstId): void {
@@ -284,24 +295,29 @@ final readonly class VolumeInteractions {
 		);
 	}
 
-	private function userCounters(int $firstUserId): void {
+	/**
+	 * Each account adds the rows of the volume fixtures to its counters: to 0 for the accounts of
+	 * the set, to what the fixtures gave the others (the likes of the posts and FAQ questions of
+	 * the admin).
+	 *
+	 * @param array<string, int> $firstCountedIds
+	 */
+	private function userCounters(array $firstCountedIds): void {
 		$users = $this->table(User::class);
 		foreach (self::USER_COUNTERS as $counter => $definition) {
 			[$class, $column] = $definition;
 			$condition = $definition[2] ?? 'TRUE';
 			$table = $this->table($class);
+			$set = "m.{$counter} = m.{$counter} + t.total";
+			if (in_array($counter, self::CONTRIBUTION_COUNTERS, true)) {
+				$set .= ', m.contribution_count = m.contribution_count + t.total';
+			}
 			$this->connection->executeStatement(
 				"UPDATE tbl_core_user_meta m JOIN {$users} u ON u.meta_id = m.id ".
-				"JOIN (SELECT {$column} AS user_id, COUNT(*) AS total FROM {$table} WHERE {$condition} GROUP BY {$column}) t ON t.user_id = u.id ".
-				"SET m.{$counter} = t.total WHERE u.id >= {$firstUserId}"
+				"JOIN (SELECT {$column} AS user_id, COUNT(*) AS total FROM {$table} WHERE id >= {$firstCountedIds[$counter]} AND {$condition} GROUP BY {$column}) t ON t.user_id = u.id ".
+				"SET {$set}"
 			);
 		}
-
-		$this->connection->executeStatement(
-			"UPDATE tbl_core_user_meta m JOIN {$users} u ON u.meta_id = m.id ".
-			'SET m.contribution_count = '.implode(' + ', array_map(static fn (string $counter): string => 'm.'.$counter, self::CONTRIBUTION_COUNTERS)).' '.
-			"WHERE u.id >= {$firstUserId}"
-		);
 	}
 
 	private function commentBody(): string {

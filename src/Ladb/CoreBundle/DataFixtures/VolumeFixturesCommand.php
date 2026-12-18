@@ -69,6 +69,7 @@ final class VolumeFixturesCommand extends Command {
 		$this->disableIndexing();
 
 		$start = microtime(true);
+		$firstCountedIds = $this->interactions->firstCountedIds();
 		$contents = $this->contentFactory;
 		$contents->prepare($count);
 
@@ -106,7 +107,7 @@ final class VolumeFixturesCommand extends Command {
 
 		$output->writeln(sprintf('Contents: %.1f s', microtime(true) - $start));
 
-		$this->interactions->create($firstIds, $firstUserId, $userCount);
+		$this->interactions->create($firstIds, $firstUserId, $userCount, $firstCountedIds);
 
 		$output->writeln(sprintf('<info>Done in %.1f s, peak memory %d MB.</info>', microtime(true) - $start, memory_get_peak_usage(true) / 1048576));
 
