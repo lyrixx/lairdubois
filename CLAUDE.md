@@ -479,7 +479,7 @@ castor qa:rector <chemin>… [--dry-run]  # Rector (tools/rector) : get() et get
 - Depuis la 8.2 (#30), `addListener()` et `removeListener()` sur `event_dispatcher` sont
   dépréciés. Les tests n'en font plus (#265, voir « Tests »). Restent ceux de
   `fos:elastica:populate` (FOSElasticaBundle), 3 `addListener()` et 2 `removeListener()` par index
-  rempli, dans le `tearDownAfterClass()` de `Tests\WebTestCase` : 324 et 216 dans le rapport,
+  rempli, dans le `tearDownAfterClass()` de `Tests\WebTestCase` : 375 et 250 dans le rapport,
   jusqu'à ce que le bundle change.
 - `E_DEPRECATED` de notre code (#248) : un `null` qu'une fonction de PHP attend en chaîne (paramètre
   absent de la requête, colonne nullable, champ vide) passe par `?? ''` ou par le défaut de
@@ -642,15 +642,15 @@ MariaDB et Elasticsearch. Avec `-c prod`, dans la stack de prod, chargé par le 
   Leurs activités ne sont pas en attente, et leurs notifications sont écrites là, déjà vues :
   `ladb:cron:notification:populate` lit en mémoire toutes les activités en attente, et rien ne part
   par mail.
-- Compteurs des comptes (#320) : ceux que le site tiendrait (les `increment*()` de `UserMeta`), pas
-  ceux de `ladb:generate:contributioncounters`, qui compte autrement. Rien du jeu n'est en
-  brouillon : chaque compte ajoute à ses compteurs toutes les lignes du jeu qu'ils comptent
-  (`USER_COUNTERS`, les ids d'après ceux de la base avant le chargement), et à `contribution_count`
-  celles des compteurs qui l'alimentent (`CONTRIBUTION_COUNTERS`). Un compte du jeu part de 0, un
-  autre de ce que les fixtures lui ont donné : l'admin reçoit les likes des articles du blog et des
-  questions de la FAQ du jeu. Un compteur laissé à 0 passe sous zéro au premier décrément du site :
-  la dépublication des annonces par `ladb:cron:offers` retire 1 à l'auteur et à chaque
-  commentateur, et la liste des membres répondait 500.
+- Compteurs des comptes (#320) : ceux que le site tiendrait (les `increment*()` de `UserMeta`),
+  ceux que recalcule `ladb:generate:contributioncounters` (#322, `VolumeFixturesTest`). Rien du
+  jeu n'est en brouillon : chaque compte ajoute à ses compteurs toutes les lignes du jeu qu'ils
+  comptent (`USER_COUNTERS`, les ids d'après ceux de la base avant le chargement), et à
+  `contribution_count` celles des compteurs qui l'alimentent (`UserMeta::CONTRIBUTION_COUNTERS`).
+  Un compte du jeu part de 0, un autre de ce que les fixtures lui ont donné : l'admin reçoit les
+  likes des articles du blog et des questions de la FAQ du jeu. Un compteur laissé à 0 passe sous
+  zéro au premier décrément du site : la dépublication des annonces par `ladb:cron:offers` retire 1
+  à l'auteur et à chaque commentateur, et la liste des membres répondait 500.
 - Annonces (#286) : `publish_count` à 1, comme après `OfferManager::publish()`, et au plus 28 jours,
   là où les autres contenus s'étalent sur 5 ans : `ladb:cron:offers` n'a rien à faire au premier
   passage, puis dépublie chaque jour un vingt-huitième du jeu, avec un mail chacune.
@@ -1346,6 +1346,23 @@ Symfony ni de PHP : le site par HTTPS, la même suite jusqu'en 8.2.
   passage : listées entre-temps (page des notifications), elles n'ont pas de mail ; arrivées
   entre-temps (`ladb:cron:notification:populate`, toutes les 2 minutes), elles partent avec les
   autres (`CrontabTest::testNotificationEmailReadsTheNotificationsByRecipient`).
+- `ladb:generate:contributioncounters` (#322) recalcule depuis les tables, en SQL, une requête par
+  compteur, les compteurs qu'elle écrit : `answer_count`, `comment_count`, `feedback_count`,
+  `proposal_count`, `review_count`, `testimonial_count`, les `private_*` et `public_*` des
+  publications, et `contribution_count`, la somme de ceux de `UserMeta::CONTRIBUTION_COUNTERS`
+  (les retours d'expérience, pas les collections : ce que font les `increment*()`,
+  `ContributionCountersTest` le vérifie). Elle compte comme le site : rien de ce qui est sous un
+  brouillon, un processus ou une collection privés, ni sous une question en brouillon pour ses
+  réponses et leurs commentaires (`CommentableUtils::_isCounted()`), ni ce qui reste d'un contenu
+  supprimé (une ligne compte si son contenu existe). Une réponse à un commentaire d'un contenu
+  dépublié compte encore pour le site, qui ne retire et ne rend que les commentaires de premier
+  niveau (`incrementUsersCommentCount()`), pas pour la commande (`ContributionCountersTest`).
+  Elle comptait les collections, pas les retours d'expérience, et ce qui était sous un brouillon,
+  et gardait tous les comptes et leurs contenus dans l'UnitOfWork : sur le jeu de volume
+  (10 000 comptes, `--no-debug`, `memory_limit=-1`), 50 s et 3,1 Go au pic avant (70 s et 3,2 Go
+  avec `--force`), 4 s et 30 Mo après, avec ou sans `--force` (et à `memory_limit=128M`). Sans
+  `--force`, elle liste les comptes qui changent (`--verbose`) et n'écrit rien. Les likes et les
+  votes n'en sont pas : `ladb:generate:likes` recompte les likes, brouillons compris.
 - `doctrine:schema:update` (#178) est toujours complet en ORM 3 (`--complete` ne fait plus rien,
   avec une dépréciation et un avertissement à l'écran) : il supprime les tables hors mapping, sauf
   celles que cachent le `schema_filter` (`sessions`) et le `SchemaFilterListener` de

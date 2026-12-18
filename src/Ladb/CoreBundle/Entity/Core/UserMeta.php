@@ -12,6 +12,27 @@ class UserMeta {
 
 	const CLASS_NAME = self::class;
 
+	// The columns of the counters whose increment*() also increments contribution_count. Keep in
+	// sync with them (Tests\Command\ContributionCountersTest).
+	const CONTRIBUTION_COUNTERS = array(
+		'answer_count',
+		'comment_count',
+		'feedback_count',
+		'proposal_count',
+		'public_creation_count',
+		'public_event_count',
+		'public_find_count',
+		'public_graphic_count',
+		'public_howto_count',
+		'public_offer_count',
+		'public_plan_count',
+		'public_question_count',
+		'public_workflow_count',
+		'public_workshop_count',
+		'review_count',
+		'testimonial_count',
+	);
+
 	#[ORM\Column(name: 'id', type: 'integer')]
 	#[ORM\Id]
 	#[ORM\GeneratedValue(strategy: 'AUTO')]
