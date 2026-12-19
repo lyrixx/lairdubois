@@ -81,7 +81,7 @@ class VoteController extends AbstractController {
 	/////
 	#[Route(path: '/{entityType}/{entityId}/{way}/new', requirements: ['entityType' => '\d+', 'entityId' => '\d+', 'way' => 'up|down'], name: 'core_vote_new')]
 	#[Template('@LadbCore/Core/Vote/new-xhr.html.twig')]
-	public function newAction(Request $request, $entityType, $entityId, $way, TypableUtils $typableUtils) {
+	public function newAction(Request $request, $entityType, $entityId, $way, TypableUtils $typableUtils, VotableUtils $votableUtils) {
 		if (!$request->isXmlHttpRequest()) {
 			throw $this->createNotFoundException('Only XML request allowed (core_vote_down_new)');
 		}
@@ -100,6 +100,9 @@ class VoteController extends AbstractController {
 
 		$parentEntityRepository = $this->_retrieveRelatedParentEntityRepository($entity, $typableUtils);
 		$parentEntity = $this->_retrieveRelatedParentEntity($parentEntityRepository, $entity);
+		if (!$votableUtils->isCounted($parentEntity)) {
+			throw $this->createNotFoundException('Hidden entity could not be voted (core_vote_new).');
+		}
 
 		// Get orientation parameter
 		$orientation = $request->query->get('orientation', 'auto');
@@ -138,6 +141,9 @@ class VoteController extends AbstractController {
 
 		$parentEntityRepository = $this->_retrieveRelatedParentEntityRepository($entity, $typableUtils);
 		$parentEntity = $this->_retrieveRelatedParentEntity($parentEntityRepository, $entity);
+		if (!$votableUtils->isCounted($parentEntity)) {
+			throw $this->createNotFoundException('Hidden entity could not be voted (core_vote_create).');
+		}
 
 		// The votes on the answers of a draft question count for their voter once it is published
 		$isCounted = $votableUtils->isCounted($parentEntity);
@@ -365,6 +371,9 @@ class VoteController extends AbstractController {
 
 		$parentEntityRepository = $this->_retrieveRelatedParentEntityRepository($entity, $typableUtils);
 		$parentEntity = $this->_retrieveRelatedParentEntity($parentEntityRepository, $entity);
+		if (!$votableUtils->isCounted($parentEntity)) {
+			throw $this->createNotFoundException('Hidden entity could not be unvoted (core_vote_delete).');
+		}
 
 		// Update related entity
 

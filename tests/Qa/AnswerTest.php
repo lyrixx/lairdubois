@@ -137,6 +137,72 @@ final class AnswerTest extends WebTestCase
     }
 
     /**
+     * Nobody answers a draft question, neither its author nor the admins, who see it: its page has
+     * no button for it.
+     *
+     * @dataProvider provideAccounts
+     */
+    public function testNewOnDraftQuestion(string $username): void
+    {
+        $this->unpublishQuestion();
+        $title = $this->findQuestion()->getTitle();
+
+        $client = static::createClientAs($username);
+        static::xhr($client, 'GET', static::generatePath('core_qa_answer_new', ['id' => self::QUESTION_ID]));
+
+        self::assertSame(404, $client->getResponse()->getStatusCode());
+        self::assertStringNotContainsString($title, $client->getResponse()->getContent());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideAccounts(): iterable
+    {
+        yield 'other account' => [UserFixtures::USER2];
+        yield 'author of the question' => [UserFixtures::USER];
+        yield 'admin' => [UserFixtures::ADMIN];
+    }
+
+    /**
+     * "user2" answers again, by the form it opened on the published question: refused once the
+     * question is a draft, nothing counted nor notified.
+     *
+     * @dataProvider provideQuestionStates
+     */
+    public function testCreateOnDraftQuestion(bool $unpublished): void
+    {
+        $client = static::createClientAs(UserFixtures::USER2);
+        $client->request('GET', static::generatePath('core_qa_answer_delete', ['id' => $this->findAnswer(UserFixtures::USER2)->getId()]));
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+        $form = $this->getNewForm($client);
+        $form['ladb_qa_answer[bodyBlocks][0][body]'] = 'Du frêne, bien huilé.';
+        if ($unpublished) {
+            $this->unpublishQuestion();
+        }
+        $expected = $this->getCounters();
+        $answerCount = $this->findQuestion()->getAnswerCount();
+
+        static::xhr($client, 'POST', $form->getUri(), $form->getPhpValues());
+
+        $sent = $client->getContainer()->get('tests.webpush_notification_transport')->getSent();
+        if ($unpublished) {
+            self::assertSame(404, $client->getResponse()->getStatusCode());
+            self::assertNull($this->findAnswer(UserFixtures::USER2));
+            self::assertCount(0, $sent);
+        } else {
+            self::assertSame(200, $client->getResponse()->getStatusCode());
+            self::assertNotNull($this->findAnswer(UserFixtures::USER2));
+            self::assertCount(1, $sent);
+            ++$expected[UserFixtures::USER2]['answer'];
+            ++$expected[UserFixtures::USER2]['contribution'];
+            ++$answerCount;
+        }
+        self::assertSame($expected, $this->getCounters());
+        self::assertSame($answerCount, $this->findQuestion()->getAnswerCount());
+    }
+
+    /**
      * @dataProvider provideEditors
      */
     public function testEdit(string $username, int $status): void
@@ -334,97 +400,142 @@ final class AnswerTest extends WebTestCase
     }
 
     /**
-     * The same for a vote on the answer, deleted by its voter (here the author of the question,
-     * who still sees its draft).
-     *
-     * @dataProvider provideQuestionStates
+     * The same for a vote on the answer, deleted by its voter, on the published question:
+     * testDeleteVoteOnDraftQuestion() for a draft.
      */
-    public function testDeleteVoteOfAnswerTakesBackTheCounters(bool $unpublished): void
+    public function testDeleteVoteOfAnswerTakesBackTheCounters(): void
     {
         $counters = $this->voteDownWithReason();
-        if ($unpublished) {
-            $this->unpublishQuestion();
-        }
 
         $vote = $this->findVote(UserFixtures::USER, $this->findAnswer(UserFixtures::USER2)->getId());
         $client = static::createClientAs(UserFixtures::USER);
         static::xhr($client, 'GET', static::generatePath('core_vote_delete', ['id' => $vote->getId()]));
         self::assertSame(200, $client->getResponse()->getStatusCode());
 
-        if ($unpublished) {
-            $this->publishQuestion();
-        }
         self::assertSame(self::takeBack($counters, [UserFixtures::USER => ['positiveVote' => 1]]), $this->getCounters());
     }
 
     /**
-     * A comment and a vote on the answer of a draft question (its author and the admins see it)
-     * count once the question is published, as the ones before its unpublication.
+     * Nobody comments the answers of a draft question, neither its author nor the admins, who see
+     * it, even by the form opened on the published question: as a private content.
+     *
+     * @dataProvider provideCommenters
      */
-    public function testVoteOnDraftQuestionCountsOncePublished(): void
+    public function testCommentOnDraftQuestion(string $username, bool $unpublished, int $status): void
     {
-        $counters = $this->getCounters();
-        $this->unpublishQuestion();
-        $draftCounters = $this->getCounters();
+        $answerId = $this->findAnswer(UserFixtures::USER2)->getId();
+        $parameters = ['entityType' => Answer::TYPE, 'entityId' => $answerId, 'parentId' => 0];
+        $client = static::createClientAs($username);
+        $crawler = static::xhr($client, 'GET', static::generatePath('core_comment_new', $parameters));
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        $form = $crawler->filter(\sprintf('form[action="%s"]', static::generatePath('core_comment_create', $parameters)))->form();
+        $form[\sprintf('ladb_comment_%d_%d_0[body]', Answer::TYPE, $answerId)] = 'Un hêtre étuvé bouge moins.';
+        if ($unpublished) {
+            $this->unpublishQuestion();
+        }
+        $expected = $this->getCounters();
+        $commentCount = $this->countComments($answerId);
 
-        $this->voteDownWithReason();
+        static::xhr($client, 'GET', static::generatePath('core_comment_new', $parameters));
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+        static::xhr($client, 'POST', $form->getUri(), $form->getPhpValues());
+        self::assertSame($status, $client->getResponse()->getStatusCode());
 
-        self::assertSame($draftCounters, $this->getCounters());
-
-        $this->publishQuestion();
-
-        $expected = $counters;
-        ++$expected[UserFixtures::ADMIN]['comment'];
-        ++$expected[UserFixtures::ADMIN]['contribution'];
-        ++$expected[UserFixtures::ADMIN]['negativeVote'];
+        if (200 === $status) {
+            ++$expected[$username]['comment'];
+            ++$expected[$username]['contribution'];
+            ++$commentCount;
+        }
         self::assertSame($expected, $this->getCounters());
+        self::assertSame($commentCount, $this->countComments($answerId));
     }
 
     /**
-     * The same for a reply of "user" to the comment of the answer, posted on its draft question
-     * (#327).
+     * "user2" comments its answer, "user" and "admin" see the draft.
+     *
+     * @return iterable<string, array{string, bool, int}>
      */
-    public function testReplyOnDraftQuestionCountsOncePublished(): void
+    public static function provideCommenters(): iterable
     {
-        $counters = $this->getCounters();
-        $this->unpublishQuestion();
-        $draftCounters = $this->getCounters();
-
-        $this->voteDownWithReason();
-        $this->replyToReason();
-
-        self::assertSame($draftCounters, $this->getCounters());
-
-        $this->publishQuestion();
-
-        $expected = $counters;
-        ++$expected[UserFixtures::ADMIN]['comment'];
-        ++$expected[UserFixtures::ADMIN]['contribution'];
-        ++$expected[UserFixtures::ADMIN]['negativeVote'];
-        ++$expected[UserFixtures::USER]['comment'];
-        ++$expected[UserFixtures::USER]['contribution'];
-        self::assertSame($expected, $this->getCounters());
+        yield 'published' => [UserFixtures::USER2, false, 200];
+        yield 'unpublished' => [UserFixtures::USER2, true, 404];
+        yield 'unpublished, author of the question' => [UserFixtures::USER, true, 404];
+        yield 'unpublished, admin' => [UserFixtures::ADMIN, true, 404];
     }
 
     /**
-     * Deleted before the publication of the question, they never counted.
+     * The same for a vote down, with its reason (a comment): nobody votes on the answers of a
+     * draft question.
+     *
+     * @dataProvider provideVoters
+     */
+    public function testVoteOnDraftQuestion(string $voter, string $answerer, bool $unpublished, int $status): void
+    {
+        if (UserFixtures::ADMIN === $answerer) {
+            $client = static::createClientAs(UserFixtures::ADMIN);
+            $this->submitNewForm($client, 'Du chêne, mais pas en contact avec l\'eau.');
+            self::assertSame(200, $client->getResponse()->getStatusCode());
+        }
+        $answerId = $this->findAnswer($answerer)->getId();
+        $parameters = ['entityType' => Answer::TYPE, 'entityId' => $answerId, 'way' => 'down'];
+        $client = static::createClientAs($voter);
+        $crawler = static::xhr($client, 'GET', static::generatePath('core_vote_new', $parameters));
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        $form = $crawler->filter('form')->form();
+        $form['ladb_core_new_vote[body]'] = 'Le hêtre bouge beaucoup avec l\'humidité.';
+        if ($unpublished) {
+            $this->unpublishQuestion();
+        }
+        $expected = $this->getCounters();
+        $commentCount = $this->countComments($answerId);
+
+        static::xhr($client, 'GET', static::generatePath('core_vote_new', $parameters));
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+        static::xhr($client, 'POST', $form->getUri(), $form->getPhpValues());
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+
+        if (200 === $status) {
+            ++$expected[$voter]['comment'];
+            ++$expected[$voter]['contribution'];
+            ++$expected[$voter]['negativeVote'];
+            ++$commentCount;
+        }
+        self::assertSame($expected, $this->getCounters());
+        self::assertSame(200 === $status, null !== $this->findVote($voter, $answerId));
+        self::assertSame($commentCount, $this->countComments($answerId));
+    }
+
+    /**
+     * "user2" and "user" vote on an answer of "admin", "admin" on the one of "user2".
+     *
+     * @return iterable<string, array{string, string, bool, int}>
+     */
+    public static function provideVoters(): iterable
+    {
+        yield 'published' => [UserFixtures::USER2, UserFixtures::ADMIN, false, 200];
+        yield 'unpublished' => [UserFixtures::USER2, UserFixtures::ADMIN, true, 404];
+        yield 'unpublished, author of the question' => [UserFixtures::USER, UserFixtures::ADMIN, true, 404];
+        yield 'unpublished, admin' => [UserFixtures::ADMIN, UserFixtures::USER2, true, 404];
+    }
+
+    /**
+     * Nor removes its vote, even the author of the question, who sees its draft: as a like of a
+     * private content.
      */
     public function testDeleteVoteOnDraftQuestion(): void
     {
+        $voteId = $this->findVote(UserFixtures::USER, $this->findAnswer(UserFixtures::USER2)->getId())->getId();
         $this->unpublishQuestion();
         $counters = $this->getCounters();
-        $this->voteDownWithReason();
-        $vote = $this->findVote(UserFixtures::ADMIN, $this->findAnswer(UserFixtures::USER2)->getId());
-        [$voteId, $commentId] = [$vote->getId(), $vote->getComment()->getId()];
+        $voteScore = $this->findAnswer(UserFixtures::USER2)->getVoteScore();
 
-        $client = static::createClientAs(UserFixtures::ADMIN);
-        static::xhr($client, 'GET', static::generatePath('core_comment_delete', ['id' => $commentId]));
-        self::assertSame(200, $client->getResponse()->getStatusCode());
-        $client = static::createClientAs(UserFixtures::ADMIN);
+        $client = static::createClientAs(UserFixtures::USER);
         static::xhr($client, 'GET', static::generatePath('core_vote_delete', ['id' => $voteId]));
-        self::assertSame(200, $client->getResponse()->getStatusCode());
 
+        self::assertSame(404, $client->getResponse()->getStatusCode());
         self::assertSame($counters, $this->getCounters());
+        self::assertNotNull(static::getEntityManager()->getRepository(Vote::class)->find($voteId));
+        self::assertSame($voteScore, $this->findAnswer(UserFixtures::USER2)->getVoteScore());
     }
 
     /**
@@ -471,6 +582,50 @@ final class AnswerTest extends WebTestCase
         $client->request('GET', static::generatePath('core_qa_answer_show', ['id' => $id]));
 
         self::assertSame(404, $client->getResponse()->getStatusCode());
+    }
+
+    /**
+     * The answers, as the page of the question loads them again when the sorter changes.
+     */
+    public function testList(): void
+    {
+        $id = $this->findAnswer(UserFixtures::USER2)->getId();
+
+        $client = static::createClient();
+        $crawler = static::xhr($client, 'GET', static::generatePath('core_qa_answer_list', ['id' => self::QUESTION_ID]));
+
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        self::assertCount(1, $crawler->filter('#ladb_answer_'.$id));
+    }
+
+    /**
+     * Those of a draft question, for the ones who see it, as its page.
+     *
+     * @dataProvider provideDraftReaders
+     */
+    public function testListOfDraftQuestion(?string $username, int $status): void
+    {
+        $id = $this->findAnswer(UserFixtures::USER2)->getId();
+        $this->unpublishQuestion();
+
+        $client = null === $username ? static::createClient() : static::createClientAs($username);
+        $crawler = static::xhr($client, 'GET', static::generatePath('core_qa_answer_list', ['id' => self::QUESTION_ID]));
+
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+        self::assertCount(200 === $status ? 1 : 0, $crawler->filter('#ladb_answer_'.$id));
+    }
+
+    /**
+     * Gone for the others, the author of the answer included, as the page of the question.
+     *
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function provideDraftReaders(): iterable
+    {
+        yield 'anonymous' => [null, 410];
+        yield 'author of the answer' => [UserFixtures::USER2, 410];
+        yield 'author of the question' => [UserFixtures::USER, 200];
+        yield 'admin' => [UserFixtures::ADMIN, 200];
     }
 
     /**
@@ -815,5 +970,10 @@ final class AnswerTest extends WebTestCase
     private function findVote(string $username, int $answerId): ?Vote
     {
         return static::getEntityManager()->getRepository(Vote::class)->findOneBy(['entityType' => Answer::TYPE, 'entityId' => $answerId, 'user' => static::findUser($username)]);
+    }
+
+    private function countComments(int $answerId): int
+    {
+        return static::getEntityManager()->getRepository(Comment::class)->count(['entityType' => Answer::TYPE, 'entityId' => $answerId]);
     }
 }

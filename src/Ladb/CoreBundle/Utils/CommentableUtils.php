@@ -288,7 +288,7 @@ class CommentableUtils {
 	 * publication without draft (workflow, collection) or of the answers of a draft question, that
 	 * its publication counts and its unpublication takes back.
 	 */
-	private function _isCounted(CommentableInterface $commentable) {
+	public function _isCounted(CommentableInterface $commentable) {
 		$publication = $commentable instanceof Answer ? $commentable->getQuestion() : $commentable;
 		return $publication instanceof DraftableInterface ? !$publication->getIsDraft() : (!($publication instanceof HiddableInterface) || $publication->getIsPublic());
 	}

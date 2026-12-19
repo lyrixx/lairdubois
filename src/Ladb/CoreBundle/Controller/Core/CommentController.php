@@ -54,7 +54,8 @@ class CommentController extends AbstractController {
 		// Retrieve related entity
 
 		$entity = $this->_retrieveRelatedEntity($entityType, $entityId, $typableUtils);
-		if ($entity instanceof HiddableInterface && $entity->getIsPrivate()) {
+		// Neither a private content nor the answers of a draft question
+		if ($entity instanceof HiddableInterface && $entity->getIsPrivate() || !$commentUtils->_isCounted($entity)) {
 			throw $this->createNotFoundException('Hidden entity could not be commented.');
 		}
 
@@ -86,7 +87,8 @@ class CommentController extends AbstractController {
 		// Retrieve related entity
 
 		$entity = $this->_retrieveRelatedEntity($entityType, $entityId, $typableUtils);
-		if ($entity instanceof HiddableInterface && $entity->getIsPrivate()) {
+		// Neither a private content nor the answers of a draft question
+		if ($entity instanceof HiddableInterface && $entity->getIsPrivate() || !$commentUtils->_isCounted($entity)) {
 			throw $this->createNotFoundException('Hidden entity could not be commented.');
 		}
 

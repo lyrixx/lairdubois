@@ -45,6 +45,9 @@ class AnswerController extends AbstractController {
         if ($question->getIsLocked()) {
             throw $this->createNotFoundException('Can\'t create answer on locked question (id='.$id.', core_qa_answer_new).');
         }
+		if ($question->getIsDraft()) {
+			throw $this->createNotFoundException('Can\'t create answer on draft question (id='.$id.', core_qa_answer_new).');
+		}
 
         $answer = new Answer();
 		$answer->addBodyBlock(new \Ladb\CoreBundle\Entity\Core\Block\Text());	// Add a default Text body block
@@ -72,6 +75,9 @@ class AnswerController extends AbstractController {
 
 		if ($question->getIsLocked()) {
 			throw $this->createNotFoundException('Can\'t create answer on locked question (id='.$id.', core_qa_answer_create).');
+		}
+		if ($question->getIsDraft()) {
+			throw $this->createNotFoundException('Can\'t create answer on draft question (id='.$id.', core_qa_answer_create).');
 		}
 
 		$answerRepository = $om->getRepository(Answer::CLASS_NAME);
@@ -319,6 +325,7 @@ class AnswerController extends AbstractController {
 		if (is_null($question)) {
 			throw $this->createNotFoundException('Unable to find Question entity (id='.$id.').');
 		}
+		$this->assertShowable($question);
 
 		$answers = $answerRepository->findByQuestion($question, $sorter);
 
