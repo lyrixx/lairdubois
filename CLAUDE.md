@@ -479,7 +479,7 @@ castor qa:rector <chemin>… [--dry-run]  # Rector (tools/rector) : get() et get
 - Depuis la 8.2 (#30), `addListener()` et `removeListener()` sur `event_dispatcher` sont
   dépréciés. Les tests n'en font plus (#265, voir « Tests »). Restent ceux de
   `fos:elastica:populate` (FOSElasticaBundle), 3 `addListener()` et 2 `removeListener()` par index
-  rempli, dans le `tearDownAfterClass()` de `Tests\WebTestCase` : 417 et 278 dans le rapport,
+  rempli, dans le `tearDownAfterClass()` de `Tests\WebTestCase` : 429 et 286 dans le rapport,
   jusqu'à ce que le bundle change.
 - `E_DEPRECATED` de notre code (#248) : un `null` qu'une fonction de PHP attend en chaîne (paramètre
   absent de la requête, colonne nullable, champ vide) passe par `?? ''` ou par le défaut de
@@ -1366,18 +1366,18 @@ Symfony ni de PHP : le site par HTTPS, la même suite jusqu'en 8.2.
   votes n'en sont pas : `ladb:generate:likes` recompte les likes, brouillons compris.
 - Un contenu qu'un compte ne voit pas (brouillon, collection ou processus privés) ne se voit pas non
   plus par ses listes (suivis, likes, votes, collections, participations : les routes en
-  `{entityType}/{entityId}`) ni par `/commentaires/{id}` : comme sa page, 404, ou 410 une fois
-  dépublié par un admin (`assertTypableShowable()` de `PublicationControllerTrait`,
-  l'`assertShowable()` du contenu, de la question pour une réponse ; une connaissance n'a pas de
-  visibilité). On ne suit un brouillon que si on le voit, on arrête toujours de le suivre. Une
-  question en brouillon ne reçoit ni réponse, ni commentaire ni vote sous ses réponses, son auteur
-  et les admins compris (`AnswerController`, `CommentController` par
-  `CommentableUtils::isCounted()`, `VoteController` par `VotableUtils::isCounted()`), comme un
-  contenu privé ne reçoit ni commentaire ni like ; la liste de ses réponses suit `assertShowable()`,
-  et les onglets d'un profil (réponses, commentaires, votes) ne montrent rien de ce qui est sous
-  elle, pour personne. Le formulaire de modification d'un commentaire ne s'ouvre que pour son auteur
-  et les admins, comme sa mise à jour. Un test qui écrit sous une réponse le fait sur la question
-  publiée.
+  `{entityType}/{entityId}`) ni par l'adresse d'un commentaire ou d'un retour d'expérience
+  (`/commentaires/{id}`, `/feedbacks/{id}`) : comme sa page, 404, ou 410 une fois dépublié par un
+  admin (`assertTypableShowable()` de `PublicationControllerTrait`, l'`assertShowable()` du contenu,
+  de la question pour une réponse ; une connaissance n'a pas de visibilité). On ne suit un brouillon
+  que si on le voit, on arrête toujours de le suivre. Une question en brouillon ne reçoit ni
+  réponse, ni commentaire ni vote sous ses réponses, son auteur et les admins compris
+  (`AnswerController`, `CommentController` par `CommentableUtils::isCounted()`, `VoteController` par
+  `VotableUtils::isCounted()`), comme un contenu privé ne reçoit ni commentaire ni like ; la liste
+  de ses réponses suit `assertShowable()`, et les onglets d'un profil (réponses, commentaires,
+  votes) ne montrent rien de ce qui est sous elle, pour personne. Le formulaire de modification d'un
+  commentaire ne s'ouvre que pour son auteur et les admins, comme sa mise à jour. Un test qui écrit
+  sous une réponse le fait sur la question publiée.
 - `doctrine:schema:update` (#178) est toujours complet en ORM 3 (`--complete` ne fait plus rien,
   avec une dépréciation et un avertissement à l'écran) : il supprime les tables hors mapping, sauf
   celles que cachent le `schema_filter` (`sessions`) et le `SchemaFilterListener` de

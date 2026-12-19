@@ -585,6 +585,26 @@ final class AnswerTest extends WebTestCase
     }
 
     /**
+     * The page of a draft question, for its author, does not offer to comment its answers.
+     */
+    public function testShowDraftQuestionOffersNoComment(): void
+    {
+        $id = $this->findAnswer(UserFixtures::USER2)->getId();
+        $button = \sprintf('[data-ladb-new-container-selector="#ladb_comment_%d_%d_group"]', Answer::TYPE, $id);
+        $client = static::createClientAs(UserFixtures::USER);
+        $crawler = $client->request('GET', static::generatePath('core_qa_question_show', ['id' => $this->findQuestion()->getSluggedId()]));
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        self::assertNotCount(0, $crawler->filter($button));
+
+        $this->unpublishQuestion();
+        $client = static::createClientAs(UserFixtures::USER);
+        $crawler = $client->request('GET', static::generatePath('core_qa_question_show', ['id' => $this->findQuestion()->getSluggedId()]));
+
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        self::assertCount(0, $crawler->filter($button));
+    }
+
+    /**
      * The answers, as the page of the question loads them again when the sorter changes.
      */
     public function testList(): void
