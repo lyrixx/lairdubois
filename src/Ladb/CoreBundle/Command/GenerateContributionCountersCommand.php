@@ -188,7 +188,7 @@ EOT
 
 	/**
 	 * Whether what is on the content counts for its author. Keep in sync with
-	 * CommentableUtils::_isCounted() and LikableUtils::_isCounted(): not a draft, nor a private
+	 * CommentableUtils::isCounted() and LikableUtils::_isCounted(): not a draft, nor a private
 	 * publication without draft (workflow, collection), nor the answer of a draft question.
 	 *
 	 * @param class-string $class

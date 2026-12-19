@@ -3,6 +3,7 @@
 namespace Ladb\CoreBundle\Controller\Core;
 
 use Ladb\CoreBundle\Controller\AbstractController;
+use Ladb\CoreBundle\Controller\PublicationControllerTrait;
 use Ladb\CoreBundle\Utils\WebpushNotificationUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -23,6 +24,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 #[Route(path: '/likes')]
 class LikeController extends AbstractController {
+
+	use PublicationControllerTrait;
 
 	private function _retrieveRelatedEntity($entityType, $entityId, TypableUtils $typableUtils) {
 		try {
@@ -186,6 +189,7 @@ class LikeController extends AbstractController {
 		// Retrieve related entity
 
 		$entity = $this->_retrieveRelatedEntity($entityType, $entityId, $typableUtils);
+		$this->assertTypableShowable($entity, 'core_like_list_byentity');
 
 		// Retrive likes
 

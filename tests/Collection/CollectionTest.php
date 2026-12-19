@@ -90,6 +90,97 @@ final class CollectionTest extends WebTestCase
     }
 
     /**
+     * Not for a content that the account does not see, as its page: here creation 1, unpublished,
+     * gone for the others.
+     *
+     * @dataProvider provideDraftReaders
+     */
+    public function testListByEntityOfDraft(?string $username, int $status): void
+    {
+        $title = $this->findCreation()->getTitle();
+        $this->unpublishCreation();
+
+        $client = $this->createClientFor($username);
+        $client->request('GET', $this->path('list_byentity', ['entityType' => Creation::TYPE, 'entityId' => self::ID]));
+
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+        if (200 === $status) {
+            self::assertStringContainsString($title, $client->getResponse()->getContent());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function provideDraftReaders(): iterable
+    {
+        yield 'anonymous' => [null, 410];
+        yield 'author' => [UserFixtures::USER, 200];
+        yield 'other user' => [UserFixtures::USER2, 410];
+        yield 'admin' => [UserFixtures::ADMIN, 200];
+    }
+
+    /**
+     * The collections of the user, to add the unpublished creation to: the same.
+     *
+     * @dataProvider provideDraftCollectors
+     */
+    public function testListAvailableOfDraft(string $username, int $status): void
+    {
+        $this->unpublishCreation();
+
+        $client = static::createClientAs($username);
+        static::xhr($client, 'GET', $this->path('list_available', ['entityType' => Creation::TYPE, 'entityId' => self::ID]));
+
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function provideDraftCollectors(): iterable
+    {
+        yield 'author' => [UserFixtures::USER, 200];
+        yield 'other user' => [UserFixtures::USER2, 410];
+    }
+
+    /**
+     * What surrounds a private collection, as its page: not found for the others, it was never
+     * published.
+     *
+     * @dataProvider providePrivateCollectionReaders
+     */
+    public function testListsOfPrivateCollection(?string $username, int $status): void
+    {
+        $client = static::createClientAs(UserFixtures::USER);
+        $client->submit($this->getNewForm($client)->setValues($this->getNewFormValues()));
+        self::assertSame(302, $client->getResponse()->getStatusCode());
+        $collection = $this->findLast();
+        self::assertTrue($collection->getIsPrivate());
+
+        foreach (['core_watch_list_byentity', 'core_like_list_byentity', 'core_collection_list_byentity'] as $route) {
+            $client = $this->createClientFor($username);
+            $client->request('GET', static::generatePath($route, ['entityType' => Collection::TYPE, 'entityId' => $collection->getId()]));
+
+            self::assertSame($status, $client->getResponse()->getStatusCode(), $route);
+            if (200 === $status) {
+                self::assertStringContainsStringIgnoringCase('mes outils de tournage', $client->getResponse()->getContent(), $route);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function providePrivateCollectionReaders(): iterable
+    {
+        yield 'anonymous' => [null, 404];
+        yield 'author' => [UserFixtures::USER, 200];
+        yield 'other user' => [UserFixtures::USER2, 404];
+        yield 'admin' => [UserFixtures::ADMIN, 200];
+    }
+
+    /**
      * @dataProvider provideActions
      */
     public function testActionSendsAnonymousToLogin(string $method, string $action, array $parameters): void
@@ -501,6 +592,13 @@ final class CollectionTest extends WebTestCase
         $meta = static::findUser(UserFixtures::USER2)->getMeta();
 
         return [$meta->getCommentCount(), $meta->getContributionCount(), $meta->getSentLikeCount(), static::findUser(UserFixtures::USER)->getMeta()->getRecievedLikeCount()];
+    }
+
+    private function unpublishCreation(): void
+    {
+        $client = static::createClientAs(UserFixtures::ADMIN);
+        $client->request('GET', static::generatePath('core_creation_unpublish', ['id' => self::ID, 'rtu' => '/']));
+        self::assertSame(302, $client->getResponse()->getStatusCode());
     }
 
     private function unpublish(): void

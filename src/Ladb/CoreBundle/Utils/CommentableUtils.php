@@ -51,7 +51,7 @@ class CommentableUtils {
 		// Counters
 
 		$commentable->incrementCommentCount();
-		if ($this->_isCounted($commentable)) {
+		if ($this->isCounted($commentable)) {
 			$comment->getUser()->getMeta()->incrementCommentCount();
 		}
 
@@ -122,7 +122,7 @@ class CommentableUtils {
 		}
 
 		// Update user comment count
-		if ($this->_isCounted($commentable)) {
+		if ($this->isCounted($commentable)) {
 			$comment->getUser()->getMeta()->incrementCommentCount(-1);
 		}
 
@@ -232,7 +232,8 @@ class CommentableUtils {
 			'commentCount'    => $commentable->getCommentCount(),
 			'comments'        => $comments,
 			'activities'      => $activities,
-			'isCommentable'   => $commentable instanceof HiddableInterface ? $commentable->getIsPublic() : true,
+			// Nor the answers of a draft question, that CommentController refuses
+			'isCommentable'   => $commentable instanceof HiddableInterface ? $commentable->getIsPublic() : $this->isCounted($commentable),
 		);
 	}
 
@@ -288,7 +289,7 @@ class CommentableUtils {
 	 * publication without draft (workflow, collection) or of the answers of a draft question, that
 	 * its publication counts and its unpublication takes back.
 	 */
-	private function _isCounted(CommentableInterface $commentable) {
+	public function isCounted(CommentableInterface $commentable) {
 		$publication = $commentable instanceof Answer ? $commentable->getQuestion() : $commentable;
 		return $publication instanceof DraftableInterface ? !$publication->getIsDraft() : (!($publication instanceof HiddableInterface) || $publication->getIsPublic());
 	}

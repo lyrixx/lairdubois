@@ -479,7 +479,7 @@ castor qa:rector <chemin>… [--dry-run]  # Rector (tools/rector) : get() et get
 - Depuis la 8.2 (#30), `addListener()` et `removeListener()` sur `event_dispatcher` sont
   dépréciés. Les tests n'en font plus (#265, voir « Tests »). Restent ceux de
   `fos:elastica:populate` (FOSElasticaBundle), 3 `addListener()` et 2 `removeListener()` par index
-  rempli, dans le `tearDownAfterClass()` de `Tests\WebTestCase` : 375 et 250 dans le rapport,
+  rempli, dans le `tearDownAfterClass()` de `Tests\WebTestCase` : 417 et 278 dans le rapport,
   jusqu'à ce que le bundle change.
 - `E_DEPRECATED` de notre code (#248) : un `null` qu'une fonction de PHP attend en chaîne (paramètre
   absent de la requête, colonne nullable, champ vide) passe par `?? ''` ou par le défaut de
@@ -1353,7 +1353,7 @@ Symfony ni de PHP : le site par HTTPS, la même suite jusqu'en 8.2.
   (les retours d'expérience, pas les collections : ce que font les `increment*()`,
   `ContributionCountersTest` le vérifie). Elle compte comme le site : rien de ce qui est sous un
   brouillon, un processus ou une collection privés, ni sous une question en brouillon pour ses
-  réponses et leurs commentaires (`CommentableUtils::_isCounted()`), ni ce qui reste d'un contenu
+  réponses et leurs commentaires (`CommentableUtils::isCounted()`), ni ce qui reste d'un contenu
   supprimé (une ligne compte si son contenu existe). Pour le site, les réponses aux commentaires
   suivent la dépublication et la publication comme les commentaires
   (`incrementUsersCommentCount()`, #327) : la commande et lui comptent de même, sans exception
@@ -1364,6 +1364,20 @@ Symfony ni de PHP : le site par HTTPS, la même suite jusqu'en 8.2.
   avec `--force`), 4 s et 30 Mo après, avec ou sans `--force` (et à `memory_limit=128M`). Sans
   `--force`, elle liste les comptes qui changent (`--verbose`) et n'écrit rien. Les likes et les
   votes n'en sont pas : `ladb:generate:likes` recompte les likes, brouillons compris.
+- Un contenu qu'un compte ne voit pas (brouillon, collection ou processus privés) ne se voit pas non
+  plus par ses listes (suivis, likes, votes, collections, participations : les routes en
+  `{entityType}/{entityId}`) ni par l'adresse d'un commentaire ou d'un retour d'expérience
+  (`/commentaires/{id}`, `/feedbacks/{id}`) : comme sa page, 404, ou 410 une fois dépublié par un
+  admin (`assertTypableShowable()` de `PublicationControllerTrait`, l'`assertShowable()` du contenu,
+  de la question pour une réponse ; une connaissance n'a pas de visibilité). On ne suit un brouillon
+  que si on le voit, on arrête toujours de le suivre. Une question en brouillon ne reçoit ni
+  réponse, ni commentaire ni vote sous ses réponses, son auteur et les admins compris
+  (`AnswerController`, `CommentController` par `CommentableUtils::isCounted()`, `VoteController` par
+  `VotableUtils::isCounted()`), comme un contenu privé ne reçoit ni commentaire ni like ; la liste
+  de ses réponses suit `assertShowable()`, et les onglets d'un profil (réponses, commentaires,
+  votes) ne montrent rien de ce qui est sous elle, pour personne. Le formulaire de modification d'un
+  commentaire ne s'ouvre que pour son auteur et les admins, comme sa mise à jour. Un test qui écrit
+  sous une réponse le fait sur la question publiée.
 - `doctrine:schema:update` (#178) est toujours complet en ORM 3 (`--complete` ne fait plus rien,
   avec une dépréciation et un avertissement à l'écran) : il supprime les tables hors mapping, sauf
   celles que cachent le `schema_filter` (`sessions`) et le `SchemaFilterListener` de

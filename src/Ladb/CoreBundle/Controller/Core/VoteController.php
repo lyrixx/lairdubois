@@ -7,6 +7,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Bridge\Twig\Attribute\Template;
 use Ladb\CoreBundle\Controller\AbstractController;
+use Ladb\CoreBundle\Controller\PublicationControllerTrait;
 use Ladb\CoreBundle\Entity\Core\Comment;
 use Ladb\CoreBundle\Form\Model\NewVote;
 use Ladb\CoreBundle\Form\Type\Core\NewVoteType;
@@ -26,6 +27,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 #[Route(path: '/votes')]
 class VoteController extends AbstractController {
+
+	use PublicationControllerTrait;
 
 	private function _retriveRelatedEntityRepository($entityType, TypableUtils $typableUtils) {
 
@@ -81,7 +84,7 @@ class VoteController extends AbstractController {
 	/////
 	#[Route(path: '/{entityType}/{entityId}/{way}/new', requirements: ['entityType' => '\d+', 'entityId' => '\d+', 'way' => 'up|down'], name: 'core_vote_new')]
 	#[Template('@LadbCore/Core/Vote/new-xhr.html.twig')]
-	public function newAction(Request $request, $entityType, $entityId, $way, TypableUtils $typableUtils) {
+	public function newAction(Request $request, $entityType, $entityId, $way, TypableUtils $typableUtils, VotableUtils $votableUtils) {
 		if (!$request->isXmlHttpRequest()) {
 			throw $this->createNotFoundException('Only XML request allowed (core_vote_down_new)');
 		}
@@ -100,6 +103,9 @@ class VoteController extends AbstractController {
 
 		$parentEntityRepository = $this->_retrieveRelatedParentEntityRepository($entity, $typableUtils);
 		$parentEntity = $this->_retrieveRelatedParentEntity($parentEntityRepository, $entity);
+		if (!$votableUtils->isCounted($parentEntity)) {
+			throw $this->createNotFoundException('Hidden entity could not be voted (core_vote_new).');
+		}
 
 		// Get orientation parameter
 		$orientation = $request->query->get('orientation', 'auto');
@@ -138,9 +144,9 @@ class VoteController extends AbstractController {
 
 		$parentEntityRepository = $this->_retrieveRelatedParentEntityRepository($entity, $typableUtils);
 		$parentEntity = $this->_retrieveRelatedParentEntity($parentEntityRepository, $entity);
-
-		// The votes on the answers of a draft question count for their voter once it is published
-		$isCounted = $votableUtils->isCounted($parentEntity);
+		if (!$votableUtils->isCounted($parentEntity)) {
+			throw $this->createNotFoundException('Hidden entity could not be voted (core_vote_create).');
+		}
 
 		// Get orientation parameter
 		$orientation = $request->query->get('orientation', 'auto');
@@ -231,15 +237,11 @@ class VoteController extends AbstractController {
 			if ($score > 0) {
 				$entity->incrementPositiveVoteScore($score);
 				$parentEntity->incrementPositiveVoteCount();
-				if ($isCounted) {
-					$this->getUser()->getMeta()->incrementPositiveVoteCount();
-				}
+				$this->getUser()->getMeta()->incrementPositiveVoteCount();
 			} else {
 				$entity->incrementNegativeVoteScore(abs($score));
 				$parentEntity->incrementNegativeVoteCount();
-				if ($isCounted) {
-					$this->getUser()->getMeta()->incrementNegativeVoteCount();
-				}
+				$this->getUser()->getMeta()->incrementNegativeVoteCount();
 			}
 
 		} else {
@@ -257,28 +259,20 @@ class VoteController extends AbstractController {
 				if ($vote->getScore() > 0) {
 					$entity->incrementPositiveVoteScore(-$vote->getScore());
 					$parentEntity->incrementPositiveVoteCount(-1);
-					if ($isCounted) {
-						$this->getUser()->getMeta()->incrementPositiveVoteCount(-1);
-					}
+					$this->getUser()->getMeta()->incrementPositiveVoteCount(-1);
 				} else {
 					$entity->incrementNegativeVoteScore(-abs($vote->getScore()));
 					$parentEntity->incrementNegativeVoteCount(-1);
-					if ($isCounted) {
-						$this->getUser()->getMeta()->incrementNegativeVoteCount(-1);
-					}
+					$this->getUser()->getMeta()->incrementNegativeVoteCount(-1);
 				}
 				if ($score > 0) {
 					$entity->incrementPositiveVoteScore($score);
 					$parentEntity->incrementPositiveVoteCount();
-					if ($isCounted) {
-						$this->getUser()->getMeta()->incrementPositiveVoteCount();
-					}
+					$this->getUser()->getMeta()->incrementPositiveVoteCount();
 				} else {
 					$entity->incrementNegativeVoteScore(abs($score));
 					$parentEntity->incrementNegativeVoteCount();
-					if ($isCounted) {
-						$this->getUser()->getMeta()->incrementNegativeVoteCount();
-					}
+					$this->getUser()->getMeta()->incrementNegativeVoteCount();
 				}
 
 				// Update vote
@@ -365,24 +359,20 @@ class VoteController extends AbstractController {
 
 		$parentEntityRepository = $this->_retrieveRelatedParentEntityRepository($entity, $typableUtils);
 		$parentEntity = $this->_retrieveRelatedParentEntity($parentEntityRepository, $entity);
+		if (!$votableUtils->isCounted($parentEntity)) {
+			throw $this->createNotFoundException('Hidden entity could not be unvoted (core_vote_delete).');
+		}
 
 		// Update related entity
-
-		// The unpublication of a draft question already took back the votes of its answers from their voters
-		$isCounted = $votableUtils->isCounted($parentEntity);
 
 		if ($vote->getScore() > 0) {
 			$entity->incrementPositiveVoteScore(-$vote->getScore());
 			$parentEntity->incrementPositiveVoteCount(-1);
-			if ($isCounted) {
-				$this->getUser()->getMeta()->incrementPositiveVoteCount(-1);
-			}
+			$this->getUser()->getMeta()->incrementPositiveVoteCount(-1);
 		} else {
 			$entity->incrementNegativeVoteScore(-abs($vote->getScore()));
 			$parentEntity->incrementNegativeVoteCount(-1);
-			if ($isCounted) {
-				$this->getUser()->getMeta()->incrementNegativeVoteCount(-1);
-			}
+			$this->getUser()->getMeta()->incrementNegativeVoteCount(-1);
 		}
 		$entity->incrementVoteScore(-$vote->getScore());
 		$entity->incrementVoteCount(-1);
@@ -427,6 +417,7 @@ class VoteController extends AbstractController {
 		if (!($entity instanceof VotableParentInterface)) {
 			throw $this->createNotFoundException('Parent Entity must implements VotableParentInterface.');
 		}
+		$this->assertTypableShowable($entity, 'core_vote_list_parent_entity');
 
 		$voteRepository = $om->getRepository(Vote::CLASS_NAME);
 

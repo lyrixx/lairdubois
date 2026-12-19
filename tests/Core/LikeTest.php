@@ -22,6 +22,23 @@ final class LikeTest extends InteractionTestCase
         self::assertNotCount(0, $crawler->filter('a[href="/@user2"]'));
     }
 
+    /**
+     * @dataProvider provideDraftReaders
+     */
+    public function testListOfDraft(?string $username, int $status): void
+    {
+        $title = static::findCreation()->getTitle();
+        static::unpublishCreation();
+
+        $client = static::createClientFor($username);
+        $client->request('GET', static::generatePath('core_like_list_byentity', ['entityType' => Creation::TYPE, 'entityId' => self::CREATION_ID]));
+
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+        if (200 === $status) {
+            self::assertStringContainsString($title, $client->getResponse()->getContent());
+        }
+    }
+
     public function testCreateSendsAnonymousToLogin(): void
     {
         $client = static::createClient();
