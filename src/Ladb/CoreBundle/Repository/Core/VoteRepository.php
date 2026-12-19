@@ -143,7 +143,7 @@ class VoteRepository extends AbstractEntityRepository {
 			if (is_null($parentEntity)) {
 				continue;
 			}
-			if ($entity instanceof HiddableInterface && !$entity->getIsPublic()) {
+			if ($parentEntity instanceof HiddableInterface && !$parentEntity->getIsPublic()) {
 				continue;
 			}
 

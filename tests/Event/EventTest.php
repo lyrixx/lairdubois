@@ -165,6 +165,37 @@ final class EventTest extends PublicationTestCase
         self::assertNull($this->findJoin(UserFixtures::ADMIN));
     }
 
+    /**
+     * The ones who join a draft, for the ones who see it, as its page.
+     *
+     * @dataProvider provideDraftReaders
+     */
+    public function testJoinListOfDraft(?string $username, int $status): void
+    {
+        $this->unpublish();
+
+        $client = $this->createClientFor($username);
+        $client->request('GET', static::generatePath('core_join_list_byentity', ['entityType' => Event::TYPE, 'entityId' => static::ID]));
+
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+        if (200 === $status) {
+            self::assertNotCount(0, $client->getCrawler()->filter('a[href="/@user2"]'));
+        }
+    }
+
+    /**
+     * Gone for the others, as it was published.
+     *
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function provideDraftReaders(): iterable
+    {
+        yield 'anonymous' => [null, 410];
+        yield 'author' => [UserFixtures::USER, 200];
+        yield 'other user' => [UserFixtures::USER2, 410];
+        yield 'admin' => [UserFixtures::ADMIN, 200];
+    }
+
     public function testJoinAsAnonymous(): void
     {
         $client = static::createClient();

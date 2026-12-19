@@ -10,6 +10,9 @@ use Ladb\CoreBundle\Model\DraftableInterface;
 use Ladb\CoreBundle\Model\HiddableInterface;
 use Ladb\CoreBundle\Model\PublicationInterface;
 use Ladb\CoreBundle\Model\RepublishableInterface;
+use Ladb\CoreBundle\Model\TypableInterface;
+use Ladb\CoreBundle\Model\WatchableChildInterface;
+use Ladb\CoreBundle\Utils\TypableUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\HttpFoundation\Session\Storage\SessionStorageInterface;
@@ -204,6 +207,19 @@ trait PublicationControllerTrait {
 				throw $this->createNotFoundException('Not allowed ('.$context.')');
 			}
 			$this->assertWriteAccessGranted($publication, $context, true);
+		}
+	}
+
+	/**
+	 * What surrounds a content of any type (its watches, likes, votes, collections, joins, one of its comments) is seen
+	 * by the ones who see its page: the one of its parent for a child (the question of an answer).
+	 */
+	protected function assertTypableShowable(TypableInterface $typable, $context = '') {
+		if ($typable instanceof WatchableChildInterface) {
+			$typable = $this->om->getRepository(TypableUtils::getClassNameByType($typable->getParentEntityType()))->findOneById($typable->getParentEntityId());
+		}
+		if ($typable instanceof PublicationInterface) {
+			$this->assertShowable($typable, false, $context);
 		}
 	}
 

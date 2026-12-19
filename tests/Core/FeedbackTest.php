@@ -28,6 +28,27 @@ final class FeedbackTest extends InteractionTestCase
     }
 
     /**
+     * Its address gives the one of the content, with its title: not to the ones who do not see it.
+     *
+     * @dataProvider provideDraftReaders
+     */
+    public function testShowOnDraft(?string $username, int $status): void
+    {
+        $feedback = $this->findFeedbackOf(UserFixtures::USER2);
+        static::unpublishCreation();
+
+        $client = static::createClientFor($username);
+        $client->request('GET', static::generatePath('core_feedback_show', ['id' => $feedback->getId()]));
+
+        if (200 === $status) {
+            self::assertTrue($client->getResponse()->isRedirect());
+        } else {
+            self::assertSame($status, $client->getResponse()->getStatusCode());
+            self::assertNull($client->getResponse()->headers->get('Location'));
+        }
+    }
+
+    /**
      * @dataProvider provideActions
      */
     public function testActionSendsAnonymousToLogin(string $route, string $method): void

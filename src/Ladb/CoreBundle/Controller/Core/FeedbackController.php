@@ -6,6 +6,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Bridge\Twig\Attribute\Template;
 use Ladb\CoreBundle\Controller\AbstractController;
+use Ladb\CoreBundle\Controller\PublicationControllerTrait;
 use Ladb\CoreBundle\Utils\BlockBodiedUtils;
 use Ladb\CoreBundle\Utils\MentionUtils;
 use Ladb\CoreBundle\Utils\SearchUtils;
@@ -25,6 +26,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 #[Route(path: '/feedbacks')]
 class FeedbackController extends AbstractController {
+
+	use PublicationControllerTrait;
 
 	private function _retrieveRelatedEntity($entityType, $entityId, TypableUtils $typableUtils) {
 		try {
@@ -251,6 +254,7 @@ class FeedbackController extends AbstractController {
 		}
 
 		$entity = $this->_retrieveRelatedEntity($feedback->getEntityType(), $feedback->getEntityId(), $typableUtils);
+		$this->assertTypableShowable($entity, 'core_feedback_show');
 
 		return $this->redirect($typableUtils->getUrlAction($entity).'#_feedback_'.$feedback->getId());
 	}
