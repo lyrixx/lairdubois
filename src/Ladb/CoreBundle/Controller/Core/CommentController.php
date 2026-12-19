@@ -9,6 +9,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Bridge\Twig\Attribute\Template;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Ladb\CoreBundle\Controller\AbstractController;
+use Ladb\CoreBundle\Controller\PublicationControllerTrait;
 use Ladb\CoreBundle\Entity\Knowledge\Value\BaseValue;
 use Ladb\CoreBundle\Entity\Core\Comment;
 use Ladb\CoreBundle\Form\Type\Core\CommentType;
@@ -28,6 +29,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 #[Route(path: '/commentaires')]
 class CommentController extends AbstractController {
+
+	use PublicationControllerTrait;
 
 	private function _retrieveRelatedEntity($entityType, $entityId, TypableUtils $typableUtils) {
 		try {
@@ -55,7 +58,7 @@ class CommentController extends AbstractController {
 
 		$entity = $this->_retrieveRelatedEntity($entityType, $entityId, $typableUtils);
 		// Neither a private content nor the answers of a draft question
-		if ($entity instanceof HiddableInterface && $entity->getIsPrivate() || !$commentUtils->_isCounted($entity)) {
+		if ($entity instanceof HiddableInterface && $entity->getIsPrivate() || !$commentUtils->isCounted($entity)) {
 			throw $this->createNotFoundException('Hidden entity could not be commented.');
 		}
 
@@ -88,7 +91,7 @@ class CommentController extends AbstractController {
 
 		$entity = $this->_retrieveRelatedEntity($entityType, $entityId, $typableUtils);
 		// Neither a private content nor the answers of a draft question
-		if ($entity instanceof HiddableInterface && $entity->getIsPrivate() || !$commentUtils->_isCounted($entity)) {
+		if ($entity instanceof HiddableInterface && $entity->getIsPrivate() || !$commentUtils->isCounted($entity)) {
 			throw $this->createNotFoundException('Hidden entity could not be commented.');
 		}
 
@@ -153,6 +156,9 @@ class CommentController extends AbstractController {
 		$comment = $commentRepository->findOneById($id);
 		if (is_null($comment)) {
 			throw $this->createNotFoundException('Unable to find Comment entity (id='.$id.').');
+		}
+		if (!$this->isGranted('ROLE_ADMIN') && $comment->getUser()->getId() != $this->getUser()->getId()) {
+			throw $this->createNotFoundException('Not allowed (core_comment_edit)');
 		}
 
 		$form = $formFactory->createNamed(CommentType::DEFAULT_BLOCK_PREFIX.'_'.$comment->getEntityType().'_'.$comment->getEntityId(), CommentType::class, $comment);
@@ -266,6 +272,7 @@ class CommentController extends AbstractController {
 		// Retrieve related entity
 
 		$entity = $this->_retrieveRelatedEntity($comment->getEntityType(), $comment->getEntityId(), $typableUtils);
+		$this->assertTypableShowable($entity, 'core_comment_show');
 		if ($entity instanceof WatchableChildInterface && !($entity instanceof BaseValue)) {
 			$entity = $typableUtils->findTypable($entity->getParentEntityType(), $entity->getParentEntityId());
 		}

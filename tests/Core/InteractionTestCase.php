@@ -36,6 +36,20 @@ abstract class InteractionTestCase extends WebTestCase
         self::assertSame(302, $client->getResponse()->getStatusCode());
     }
 
+    /**
+     * Who sees the unpublished creation (unpublishCreation()), and what surrounds it, as its page:
+     * gone for the others, as it was published.
+     *
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function provideDraftReaders(): iterable
+    {
+        yield 'anonymous' => [null, 410];
+        yield 'other user' => [UserFixtures::USER2, 410];
+        yield 'author' => [UserFixtures::USER, 200];
+        yield 'admin' => [UserFixtures::ADMIN, 200];
+    }
+
     protected static function createClientFor(?string $username): KernelBrowser
     {
         return null === $username ? static::createClient() : static::createClientAs($username);

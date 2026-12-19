@@ -119,6 +119,7 @@ class AnswerRepository extends AbstractEntityRepository {
 			->innerJoin('a.question', 'q')
 			->innerJoin('a.user', 'u')
 			->where('u = :user')
+			->andWhere('q.isDraft = false')	// As the counter of the user
 			->setParameter('user', $user)
 			->setFirstResult($offset)
 			->setMaxResults($limit)

@@ -4,6 +4,7 @@ namespace Tests\Core;
 
 use Ladb\CoreBundle\DataFixtures\UserFixtures;
 use Ladb\CoreBundle\Entity\Core\Watch;
+use Ladb\CoreBundle\Entity\Knowledge\Wood;
 use Ladb\CoreBundle\Entity\Wonder\Creation;
 
 /**
@@ -20,6 +21,34 @@ final class WatchTest extends InteractionTestCase
 
         self::assertSame(200, $client->getResponse()->getStatusCode());
         self::assertNotCount(0, $crawler->filter('a[href="/@user2"]'));
+    }
+
+    /**
+     * @dataProvider provideDraftReaders
+     */
+    public function testListOfDraft(?string $username, int $status): void
+    {
+        $title = static::findCreation()->getTitle();
+        static::unpublishCreation();
+
+        $client = static::createClientFor($username);
+        $client->request('GET', static::generatePath('core_watch_list_byentity', ['entityType' => Creation::TYPE, 'entityId' => self::CREATION_ID]));
+
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+        if (200 === $status) {
+            self::assertStringContainsString($title, $client->getResponse()->getContent());
+        }
+    }
+
+    /**
+     * A knowledge has no visibility: the lists of what surrounds it answer to anyone.
+     */
+    public function testListOfKnowledge(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', static::generatePath('core_watch_list_byentity', ['entityType' => Wood::TYPE, 'entityId' => 1]));
+
+        self::assertSame(200, $client->getResponse()->getStatusCode());
     }
 
     public function testCreateSendsAnonymousToLogin(): void
@@ -76,6 +105,54 @@ final class WatchTest extends InteractionTestCase
         $client = static::createClientAs(UserFixtures::USER2);
         $watchCount = static::findCreation()->getWatchCount();
 
+        static::xhr($client, 'GET', static::generatePath('core_watch_delete', ['id' => $this->findWatchOf(UserFixtures::USER2)->getId()]));
+
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        static::getEntityManager()->clear();
+        self::assertNull($this->findWatchOf(UserFixtures::USER2));
+        self::assertSame($watchCount - 1, static::findCreation()->getWatchCount());
+    }
+
+    /**
+     * The page of a draft offers to watch it, to the ones who see it: the others, here "user2" who
+     * stopped watching the creation, are refused.
+     *
+     * @dataProvider provideDraftWatchers
+     */
+    public function testCreateOnDraft(string $username, int $status): void
+    {
+        $client = static::createClientAs(UserFixtures::USER2);
+        static::xhr($client, 'GET', static::generatePath('core_watch_delete', ['id' => $this->findWatchOf(UserFixtures::USER2)->getId()]));
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        static::unpublishCreation();
+        $watchCount = static::findCreation()->getWatchCount();
+
+        $client = static::createClientAs($username);
+        static::xhr($client, 'GET', $this->getCreatePath());
+
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+        self::assertSame(200 === $status, null !== $this->findWatchOf($username));
+        self::assertSame(200 === $status ? $watchCount + 1 : $watchCount, static::findCreation()->getWatchCount());
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function provideDraftWatchers(): iterable
+    {
+        yield 'other user' => [UserFixtures::USER2, 410];
+        yield 'admin' => [UserFixtures::ADMIN, 200];
+    }
+
+    /**
+     * Its user still stops watching a draft.
+     */
+    public function testDeleteOnDraft(): void
+    {
+        static::unpublishCreation();
+        $watchCount = static::findCreation()->getWatchCount();
+
+        $client = static::createClientAs(UserFixtures::USER2);
         static::xhr($client, 'GET', static::generatePath('core_watch_delete', ['id' => $this->findWatchOf(UserFixtures::USER2)->getId()]));
 
         self::assertSame(200, $client->getResponse()->getStatusCode());

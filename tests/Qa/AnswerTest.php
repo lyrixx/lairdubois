@@ -629,6 +629,98 @@ final class AnswerTest extends WebTestCase
     }
 
     /**
+     * The votes on its answers, with their reasons, the same.
+     *
+     * @dataProvider provideDraftReaders
+     */
+    public function testVoteListOfDraftQuestion(?string $username, int $status): void
+    {
+        $this->voteDownWithReason();
+        $title = $this->findQuestion()->getTitle();
+        $this->unpublishQuestion();
+
+        foreach ([
+            static::generatePath('core_vote_list_parent_entity', ['entityType' => Question::TYPE, 'entityId' => self::QUESTION_ID]),
+            static::generatePath('core_vote_list_parent_entity_filter', ['entityType' => Question::TYPE, 'entityId' => self::QUESTION_ID, 'filter' => 'negative']),
+            static::generatePath('core_vote_list_parent_entity_filter_page', ['entityType' => Question::TYPE, 'entityId' => self::QUESTION_ID, 'filter' => 'negative', 'page' => 1]),
+        ] as $path) {
+            $client = null === $username ? static::createClient() : static::createClientAs($username);
+            $client->request('GET', $path);
+
+            self::assertSame($status, $client->getResponse()->getStatusCode(), $path);
+            if (200 === $status) {
+                self::assertStringContainsString($title, $client->getResponse()->getContent(), $path);
+            }
+        }
+    }
+
+    /**
+     * The address of a comment on an answer gives the one of its question: not to the ones who do
+     * not see it.
+     *
+     * @dataProvider provideDraftReaders
+     */
+    public function testShowCommentOfDraftQuestion(?string $username, int $status): void
+    {
+        $this->voteDownWithReason();
+        $commentId = $this->findVote(UserFixtures::ADMIN, $this->findAnswer(UserFixtures::USER2)->getId())->getComment()->getId();
+        $this->unpublishQuestion();
+
+        $client = null === $username ? static::createClient() : static::createClientAs($username);
+        $client->request('GET', static::generatePath('core_comment_show', ['id' => $commentId]));
+
+        if (200 === $status) {
+            self::assertTrue($client->getResponse()->isRedirect());
+            self::assertStringContainsString('/questions/'.self::QUESTION_ID.'-', $client->getResponse()->headers->get('Location'));
+        } else {
+            self::assertSame($status, $client->getResponse()->getStatusCode());
+            self::assertNull($client->getResponse()->headers->get('Location'));
+        }
+    }
+
+    /**
+     * The tabs of a profile list what its account wrote under the questions of others: not under
+     * a draft one, for anyone, as its counters. Each with what shows the question there.
+     *
+     * @dataProvider provideProfileTabs
+     */
+    public function testProfileTabsOfDraftQuestion(string $route, array $parameters, string $owner, string $shown): void
+    {
+        $this->voteDownWithReason();
+        $shown = '' === $shown ? $this->findQuestion()->getTitle() : $shown;
+        $path = static::generatePath($route, ['username' => $owner] + $parameters);
+
+        $client = static::createClient();
+        $client->request('GET', $path);
+        self::assertSame(200, $client->getResponse()->getStatusCode());
+        self::assertStringContainsString($shown, $client->getResponse()->getContent());
+
+        $this->unpublishQuestion();
+
+        foreach ([null, $owner, UserFixtures::USER, UserFixtures::ADMIN] as $username) {
+            $client = null === $username ? static::createClient() : static::createClientAs($username);
+            $client->request('GET', $path);
+
+            self::assertSame(200, $client->getResponse()->getStatusCode());
+            self::assertStringNotContainsString($shown, $client->getResponse()->getContent(), $username ?? 'anonymous');
+        }
+    }
+
+    /**
+     * The route of the tab, its parameters, the account of the profile, and what it shows: the
+     * title of the question ('') or the text of the comment.
+     *
+     * @return iterable<string, array{string, array<string, string>, string, string}>
+     */
+    public static function provideProfileTabs(): iterable
+    {
+        yield 'answers' => ['core_user_show_answers', [], UserFixtures::USER2, ''];
+        yield 'comments' => ['core_user_show_comments', [], UserFixtures::ADMIN, 'Le hêtre bouge'];
+        yield 'positive votes' => ['core_user_show_votes', [], UserFixtures::USER, ''];
+        yield 'negative votes' => ['core_user_show_votes_filter', ['filter' => 'negative'], UserFixtures::ADMIN, ''];
+    }
+
+    /**
      * @dataProvider provideBestAnswerChoosers
      */
     public function testBestAnswer(string $username, int $status): void

@@ -42,6 +42,27 @@ final class CommentTest extends InteractionTestCase
         self::assertStringEndsWith(static::findCreation()->getSluggedId().'.html#_comment_'.$comment->getId(), $client->getResponse()->headers->get('Location'));
     }
 
+    /**
+     * Its address gives the one of the content, with its title: not to the ones who do not see it.
+     *
+     * @dataProvider provideDraftReaders
+     */
+    public function testShowOnDraft(?string $username, int $status): void
+    {
+        $comment = $this->findComment(self::QUESTION);
+        static::unpublishCreation();
+
+        $client = static::createClientFor($username);
+        $client->request('GET', static::generatePath('core_comment_show', ['id' => $comment->getId()]));
+
+        if (200 === $status) {
+            self::assertTrue($client->getResponse()->isRedirect());
+        } else {
+            self::assertSame($status, $client->getResponse()->getStatusCode());
+            self::assertNull($client->getResponse()->headers->get('Location'));
+        }
+    }
+
     public function testShownOnTheContent(): void
     {
         $client = static::createClient();
@@ -167,7 +188,8 @@ final class CommentTest extends InteractionTestCase
     {
         $client = static::createClientAs($username);
         $comment = $this->findComment(self::PRAISE);
-        $crawler = static::xhr($client, 'GET', static::generatePath('core_comment_edit', ['id' => $comment->getId()]));
+        // The others do not get the edit form: they post the one of the author
+        $crawler = static::xhr(404 === $status ? static::createClientAs(UserFixtures::USER2) : $client, 'GET', static::generatePath('core_comment_edit', ['id' => $comment->getId()]));
         $form = $crawler->filter(\sprintf('form[action="%s"]', static::generatePath('core_comment_update', ['id' => $comment->getId()])))->form();
         $form[\sprintf('ladb_comment_%d_%d[body]', Creation::TYPE, self::CREATION_ID)] = 'Superbe travail, bravo à toi !';
 
@@ -190,17 +212,18 @@ final class CommentTest extends InteractionTestCase
     }
 
     /**
-     * The edit form is the one of the update: it shows the comment to anyone, only the update
-     * checks the rights.
+     * The edit form, with the comment, for the ones who update it.
+     *
+     * @dataProvider provideUpdaters
      */
-    public function testEdit(): void
+    public function testEdit(string $username, int $status): void
     {
-        $client = static::createClientAs(UserFixtures::USER);
+        $client = static::createClientAs($username);
         $comment = $this->findComment(self::PRAISE);
         $crawler = static::xhr($client, 'GET', static::generatePath('core_comment_edit', ['id' => $comment->getId()]));
 
-        self::assertSame(200, $client->getResponse()->getStatusCode());
-        self::assertCount(1, $crawler->filter(\sprintf('form[action="%s"]', static::generatePath('core_comment_update', ['id' => $comment->getId()]))));
+        self::assertSame($status, $client->getResponse()->getStatusCode());
+        self::assertCount(200 === $status ? 1 : 0, $crawler->filter(\sprintf('form[action="%s"]', static::generatePath('core_comment_update', ['id' => $comment->getId()]))));
     }
 
     /**

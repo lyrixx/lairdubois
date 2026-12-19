@@ -416,6 +416,7 @@ class CollectionController extends AbstractCollectionBasedController {
 
 		// Retrieve related entity
 		$entity = $this->_retrieveRelatedEntity($entityType, $entityId);
+		$this->assertTypableShowable($entity, 'core_collection_list_available');
 
 		$offset = $paginatorUtils->computePaginatorOffset($page);
 		$limit = $paginatorUtils->computePaginatorLimit($page);
@@ -451,6 +452,7 @@ class CollectionController extends AbstractCollectionBasedController {
 
 		// Retrieve related entity
 		$entity = $this->_retrieveRelatedEntity($entityType, $entityId);
+		$this->assertTypableShowable($entity, 'core_collection_list_byentity');
 
 		$offset = $paginatorUtils->computePaginatorOffset($page, 9, 5);
 		$limit = $paginatorUtils->computePaginatorLimit($page, 9, 5);

@@ -3,6 +3,7 @@
 namespace Ladb\CoreBundle\Controller\Core;
 
 use Ladb\CoreBundle\Controller\AbstractController;
+use Ladb\CoreBundle\Controller\PublicationControllerTrait;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Bridge\Twig\Attribute\Template;
@@ -25,6 +26,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 #[Route(path: '/joins')]
 class JoinController extends AbstractController {
+
+	use PublicationControllerTrait;
 
 	private function _retrieveRelatedEntity($entityType, $entityId, TypableUtils $typableUtils) {
 		try {
@@ -167,6 +170,7 @@ class JoinController extends AbstractController {
 		// Retrieve related entity
 
 		$entity = $this->_retrieveRelatedEntity($entityType, $entityId, $typableUtils);
+		$this->assertTypableShowable($entity, 'core_join_list_byentity');
 
 		// Retrive joins
 

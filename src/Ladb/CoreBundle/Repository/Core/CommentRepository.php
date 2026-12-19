@@ -3,6 +3,7 @@
 namespace Ladb\CoreBundle\Repository\Core;
 
 use Ladb\CoreBundle\Entity\Core\User;
+use Ladb\CoreBundle\Entity\Qa\Answer;
 use Ladb\CoreBundle\Model\HiddableInterface;
 use Ladb\CoreBundle\Model\ViewableInterface;
 use Ladb\CoreBundle\Repository\AbstractEntityRepository;
@@ -110,7 +111,8 @@ class CommentRepository extends AbstractEntityRepository {
 			if (is_null($entity)) {
 				continue;
 			}
-			if ($entity instanceof HiddableInterface && !$entity->getIsPublic()) {
+			$publication = $entity instanceof Answer ? $entity->getQuestion() : $entity;
+			if ($publication instanceof HiddableInterface && !$publication->getIsPublic()) {
 				continue;
 			}
 
